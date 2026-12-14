@@ -128,6 +128,12 @@ class ControlTest(unittest.TestCase):
         with self.assertRaises(module.ControlError):
             self.execute(scheduled=self.now - timedelta(minutes=6))
         self.ssm.get_parameter.assert_not_called()
+
+    def test_unsubstituted_scheduler_token_never_controls_servers(self):
+        with self.assertRaisesRegex(module.ControlError, "concrete scheduled timestamp"):
+            module.control({"action": "stop", "scheduled_time": "<aws.scheduler.scheduled-time>"},
+                           self.context, self.settings, self.ssm, self.scheduler, self.sns, now=self.now)
+        self.ssm.get_parameter.assert_not_called()
         self.assertEqual(self.client.changes, [])
 
     def test_future_event_is_rejected(self):

@@ -109,10 +109,11 @@ resource "aws_scheduler_schedule" "daily" {
   target {
     arn      = aws_lambda_function.controller.arn
     role_arn = aws_iam_role.invoke.arn
-    input = jsonencode({
-      action         = each.key
-      scheduled_time = "<aws.scheduler.scheduled-time>"
-    })
+    # Scheduler substitutes the literal token before JSON decoding. jsonencode
+    # escapes < and > to Unicode sequences and prevents that substitution.
+    input = <<-JSON
+      {"action":"${each.key}","scheduled_time":"<aws.scheduler.scheduled-time>"}
+    JSON
     retry_policy {
       maximum_event_age_in_seconds = 300
       maximum_retry_attempts       = 2

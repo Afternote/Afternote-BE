@@ -20,6 +20,14 @@ mock_provider "archive" {
 run "disabled_by_default" {
   command = plan
   assert {
+    condition = alltrue([for action in ["start", "stop"] :
+      strcontains(aws_scheduler_schedule.daily[action].target[0].input, "<aws.scheduler.scheduled-time>") &&
+      !strcontains(aws_scheduler_schedule.daily[action].target[0].input, "\\u003c") &&
+      jsondecode(aws_scheduler_schedule.daily[action].target[0].input).action == action
+    ])
+    error_message = "Scheduler context tokens must remain literal in the wire JSON; Unicode escaping prevents timestamp substitution."
+  }
+  assert {
     condition = (
       aws_scheduler_schedule.daily["start"].state == "DISABLED" &&
       aws_scheduler_schedule.daily["stop"].state == "DISABLED" &&

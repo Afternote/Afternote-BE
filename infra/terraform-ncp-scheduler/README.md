@@ -94,3 +94,7 @@ python3 -m unittest discover -s infra/terraform-ncp-scheduler/tests -p 'test_*.p
 6. 첫 03시 종료와 다음 12시 시작을 실제 관찰한다. AWS 복귀 때는 이 root를 먼저 비활성화하고 최신 데이터 복원 후 원본 AWS 스케줄을 재활성화한다.
 
 원래 AWS는 NCP 소유 stop-only cold-standby 스케줄로 정지 보존한다. AWS 복귀 전 이 root의 `enabled=false`를 먼저 적용해 **daily 두 개와 cold standby를 모두 비활성화**한다. RDS는 7일 후 자동 재기동하므로 hourly stop-only 검사로 다시 정지하며 데이터는 삭제하지 않는다.
+
+## Scheduler 입력 주의
+
+`<aws.scheduler.scheduled-time>`은 wire JSON에 꺾쇠가 그대로 있어야 Scheduler가 실제 시각으로 치환한다. Terraform `jsonencode`는 꺾쇠를 Unicode escape로 바꾸므로 이 입력에는 literal heredoc을 사용한다. JSON을 decode한 값만 비교하면 이 회귀를 놓치므로 mock plan에서 원본 입력 문자열도 검사한다. 미치환 시각은 Lambda가 서버 변경 전에 거절한다.

@@ -16,6 +16,7 @@ import re
 import socket
 import ssl
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -225,7 +226,10 @@ def control(event, context, settings, ssm, scheduler, sns, *, now=None, clock=ti
         action = event.get("action")
         if action not in {"start", "stop"}:
             raise ControlError("Only start and stop are supported")
-        scheduled = datetime.fromisoformat(event["scheduled_time"].replace("Z", "+00:00"))
+        try:
+            scheduled = datetime.fromisoformat(event["scheduled_time"].replace("Z", "+00:00"))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise ControlError("Scheduler must provide a concrete scheduled timestamp") from None
         if scheduled.tzinfo is None:
             raise ControlError("Scheduled time must include a timezone")
         age = (now - scheduled).total_seconds()
@@ -260,6 +264,9 @@ def control(event, context, settings, ssm, scheduler, sns, *, now=None, clock=ti
         return {"status": "started" if action == "start" else "stopped", "order": [role for _, role in order]}
     except Exception as error:
         # Error class only: third-party exceptions can include decrypted data or headers.
+        frames = traceback.extract_tb(error.__traceback__)
+        location = (os.path.basename(frames[-1].filename) + ":" + str(frames[-1].lineno)) if frames else "unknown"
+        print(json.dumps({"event": "control_failed", "error_type": type(error).__name__, "location": location}))
         try:
             label = event.get("action") if event.get("action") in {"start", "stop"} else "invalid-action"
             sns.publish(TopicArn=settings.alert_topic, Subject="[Afternote] NCP scheduler failed",
@@ -302,7 +309,9 @@ def handler(event, context):
     table, owner = os.environ["CONTROL_LOCK_TABLE"], context.aws_request_id
     acquire_lock(locks, table, owner)
     try:
-        return control(event, context, settings, boto3.client("ssm", config=config),
+        result = control(event, context, settings, boto3.client("ssm", config=config),
                        boto3.client("scheduler", config=config), boto3.client("sns", config=config))
     finally:
         release_lock(locks, table, owner)
+    print(json.dumps({"event": "control_completed", **result}))
+    return result

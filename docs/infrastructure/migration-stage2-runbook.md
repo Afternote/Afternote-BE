@@ -6,24 +6,23 @@
 
 NCP Terraform 생성·g3a/SSD 30GB 검증과 AWS 복귀용 Private Subnet 변경은 다음 인프라 단계다. 현재 AWS Terraform 상태와 S3 관련 자원은 수정하지 않는다.
 
-## 먼저 할 설정: GitHub Environments
+## 현재 배포 설정: Repository secrets/variables
 
-`aws-production`, `ncp-production`을 만들고 각각 아래를 등록한다. 기존 Repository Secret을 일괄 덮어쓰지 않는다. 이 문서는 등록 절차이며 이번 작업에서 GitHub 설정을 실제로 바꾸지 않는다.
+계정에 Environment 생성 권한이 없어 실제 workflow는 **Repository 수준의 접두사 분리**를 사용한다. 현재 `ACTIVE_DEPLOY_ENVIRONMENT=ncp-production`이다. GitHub의 Settings → Secrets and variables → Actions에서 관리한다.
 
-| 위치 | 이름 | 내용 |
+| 종류 | NCP | AWS 복귀 시 |
 |---|---|---|
-| Repository variable | `ACTIVE_DEPLOY_ENVIRONMENT` | 자동 main 배포 대상. **전환 준비가 끝날 때만** `aws-production` 또는 `ncp-production` 설정 |
-| Repository variable | `DOCKER_IMAGE_REPOSITORY` | `hwanggyuun/afternote-server` |
-| Repository secrets | `DOCKER_USERNAME`, `DOCKER_PASSWORD` | 기존 DockerHub 로그인용 값 유지 |
-| Environment variable | `DEPLOY_ENVIRONMENT_ID` | 해당 Environment 이름과 정확히 일치 |
-| Environment variable | `EXPECTED_DB_HOST` | 환경파일 DB_URL 안의 실제 DB 호스트. AWS는 RDS endpoint, NCP는 DB 사설 주소 |
-| Environment variable | `TLS_RENEW_ENABLED` | 실제 DNS를 서비스하는 환경은 `true`. DNS 전환 전 NCP는 `false` |
-| Environment secrets | `DEPLOY_HOST` | 해당 앱 서버의 **공인 IPv4** |
-| Environment secrets | `DEPLOY_USER`, `DEPLOY_SSH_KEY` | 해당 서버 전용 SSH 접속 정보 |
-| Environment secret | `DEPLOY_HOST_FINGERPRINT` | 신뢰된 경로로 검증한 SSH SHA256 호스트 지문 |
-| Environment secret | `DEPLOY_ENV_FILE` | 환경별 production.env 전체. 기존 JWT/ChaCha20/S3 설정 보존 |
-| Environment secrets | `APP_BASE_URL`, `CERTBOT_EMAIL` | 기본 `https://afternote.kro.kr` 및 인증서 담당 메일 |
-| Environment secrets | `CONTRACT_TEST_EMAIL`, `CONTRACT_TEST_PASSWORD` | 계약 검증용 계정 |
+| 접속 secret | `NCP_DEPLOY_HOST`, `NCP_DEPLOY_USER`, `NCP_DEPLOY_SSH_KEY` | 기존 `EC2_HOST`, `EC2_USER`, `EC2_KEY` |
+| 호스트 지문 secret | `NCP_DEPLOY_HOST_FINGERPRINT` | `AWS_DEPLOY_HOST_FINGERPRINT` |
+| 앱 환경 전체 secret | `NCP_DEPLOY_ENV_FILE` | 기존 `DEPLOY_PRODUCTION_ENV` |
+| 일치 확인 variable | `NCP_DEPLOY_ENVIRONMENT_ID=ncp-production` | `AWS_DEPLOY_ENVIRONMENT_ID=aws-production` |
+| DB 호스트 variable | `NCP_EXPECTED_DB_HOST` | `AWS_EXPECTED_DB_HOST` |
+| 인증서 갱신 variable | `NCP_TLS_RENEW_ENABLED=true` | 복귀 후 `AWS_TLS_RENEW_ENABLED=true` |
+| 공통 secrets | `APP_BASE_URL`, `CERTBOT_EMAIL`, `CONTRACT_TEST_EMAIL`, `CONTRACT_TEST_PASSWORD`, `DOCKER_USERNAME`, `DOCKER_PASSWORD` | 동일 |
+| 공통 variable | `DOCKER_IMAGE_REPOSITORY` | 동일 |
+| 임시 SSH 허용 | secrets `NCP_ACCESS_KEY`, `NCP_SECRET_KEY`; variables `NCP_VPC_NO`, `NCP_APP_ACG_NO` | 사용 안 함 |
+
+배포 runner의 공인 IP `/32`만 일시적으로 허용하고 종료 시 해당 실행이 만든 규칙만 제거한다. 기존 운영자 SSH 규칙은 유지한다. 대상별 secret이 비어 있으면 다른 클라우드 값으로 대체하지 않고 실패한다.
 
 환경파일 등록 명령은 **실제 GitHub Secret을 변경**하므로 준비가 끝났을 때만 실행한다.
 

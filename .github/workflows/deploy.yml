@@ -171,29 +171,15 @@ jobs:
           NCP_VPC_NO: ${{ vars.NCP_VPC_NO }}
           NCP_APP_ACG_NO: ${{ vars.NCP_APP_ACG_NO }}
         run: python3 scripts/ncp/runner_ssh.py open --state "$RUNNER_TEMP/ncp-ssh-grant.json"
-      - name: Sync complete bundle
-        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
-        with:
-          host: ${{ secrets[needs.target.outputs.host_secret] }}
-          username: ${{ secrets[needs.target.outputs.user_secret] }}
-          key: ${{ secrets[needs.target.outputs.key_secret] }}
-          fingerprint: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
-          source: deploy/nginx/nginx.conf,deploy/docker-compose.yml,deploy/scripts,deploy/systemd,deploy/production.env
-          target: /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}/
-          overwrite: true
-          strip_components: 1
-      - name: Deploy selected host
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+      - name: Sync and deploy with verified Ed25519 host key
         env:
+          DEPLOY_HOST: ${{ secrets[needs.target.outputs.host_secret] }}
+          DEPLOY_USER: ${{ secrets[needs.target.outputs.user_secret] }}
+          DEPLOY_SSH_KEY: ${{ secrets[needs.target.outputs.key_secret] }}
+          DEPLOY_HOST_FINGERPRINT: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
           TLS_RENEW_ENABLED: ${{ vars[format('{0}_TLS_RENEW_ENABLED', needs.target.outputs.prefix)] || 'false' }}
-        with:
-          host: ${{ secrets[needs.target.outputs.host_secret] }}
-          username: ${{ secrets[needs.target.outputs.user_secret] }}
-          key: ${{ secrets[needs.target.outputs.key_secret] }}
-          fingerprint: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
-          envs: CERTBOT_EMAIL,TLS_RENEW_ENABLED
-          script: bash /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}/scripts/deploy.sh /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 deploy/scripts/ssh-deploy.py
       - name: Revoke only this NCP deployment runner
         if: always() && needs.target.outputs.environment == 'ncp-production'
         env:

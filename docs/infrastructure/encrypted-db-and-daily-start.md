@@ -1,8 +1,8 @@
 # DB 데이터 암호화 + 매일 자동 시작 준비
 
-> **진행 상태:** 2026-12-13 NCP compute 17개 생성 완료. AWS scheduler root는 미적용이다. 이후 LUKS 초기화·Docker/MySQL 설치·키 등록·실제 재부팅 검증을 완료했다. 호스트 검증 결과(실행별 로컬 기록). 생성 결과(실행별 로컬 기록). 아래의 미실행 표현은 해당 설계 작성 당시 기준이며, 남은 설치 절차는 계속 유효하다.
+> **현재 상태:** NCP compute·LUKS·Docker/MySQL·SSM relay·EventBridge 제어를 실제 운영에 적용했다. DB 재부팅 후 잠금 해제와 데이터 보존을 확인했다. 아래 초기화 절차는 신규 빈 환경의 설치용이며, **이미 복원한 DB에 initialize를 다시 실행하지 않는다.** 계정별 실제 실행 결과는 Git 제외 운영 기록에 보관한다.
 
-2026-12-13 최신 구성. 이전 60GB/약 10.3만 원안 대신 **루트 총 60GB + DB 데이터 20GB = 80GB**를 사용한다. **apply·서버 생성·SSM 키/Activation 등록·디스크 포맷·DNS 변경은 실행하지 않았다.**
+루트 총 60GB + DB 암호화 데이터 20GB = 80GB 구성이다.
 
 ## 구성과 비용
 
@@ -52,16 +52,16 @@ NCP 기본 스토리지 암호화는 KVM 3세대에서 미지원이다. 이번 �
 ## 파일과 생성 계획
 
 - NCP root: 추가 `ncloud_block_storage.db_data` 20GB CB1, 반환 보호/`prevent_destroy`. **17 add / 0 change / 0 destroy** 실제 계정 plan 통과. `storage_plan.encryption_managed_by_terraform=false`: cloud volume과 별도로 호스트 스크립트가 암호화를 관리함을 표시한다. 실제 설치 완료 여부는 호스트 검증 기록을 확인한다.
-- AWS scheduler root: 기존 13개 + relay IAM role/관리 정책 연결/키 접근 정책/고정 SSM Document 4개 = **17 add / 0 change / 0 destroy** 실제 계정 plan 통과. 스케줄과 Lambda는 비활성 기본값. `unlock_relay_managed_id`가 없으면 활성화 불가.
+- AWS scheduler root: relay 4개, DynamoDB lease, 기존 AWS stop-only 보존 스케줄을 포함해 **19개 리소스**를 관리한다. 스케줄과 Lambda는 비활성 기본값. `unlock_relay_managed_id`가 없으면 활성화 불가.
 - `deploy/ncp/db-volume.py`: 최초 initialize, idempotent unlock/mount, MySQL 시작 전 check.
 - `deploy/ncp/install-db-encryption.sh`: DB root helper와 제한 SSH 계정 준비. 포맷하지 않음.
 - `deploy/ncp/install-unlock-relay.sh`: 앱 SSM Agent·전용 SSH 키·relay 준비. AWS 등록하지 않음.
 - `deploy/ncp/register-unlock-relay.py`: 한 번의 SSM Activation JSON을 stdin으로 받아 앱 등록. activation code는 등록 도구의 일시적 인자로 사용되지만 로그/파일로 저장하지 않음.
 - `scripts/ncp/create_luks_parameter.py`: 미래에 명시 실행할 키 최초 등록 도구. 무작위 생성값을 공식 AWS SDK로 전송하며 기존 key는 덮어쓰지 않음. boto3가 있는 격리 Python 환경에서 실행.
 
-## 실제 생성 이후 실행할 순서 — 이번에는 실행하지 않음
+## 신규 빈 환경 설치 순서
 
-아래는 미래 작업 절차다. 지금 로컬에서 호스트 설치 스크립트를 실행하지 않는다.
+운영 중인 DB에는 초기화를 반복하지 않는다. 기존 키를 재생성하거나 암호화 볼륨을 재포맷하지 않는다.
 
 1. NCP 새 plan 재검토/apply, scheduler root는 `enabled=false`로만 준비한다. 실제 NCP ID/IP를 기록한다.
 2. DB 초기 Docker/cryptsetup 설치 시간에만 NAT를 연결한다. 앱/DB에 `install-docker.sh`로 역할을 먼저 설정하고 Ubuntu 패키지 설치를 준비한다. 두 호스트에서 swap이 없음을 확인한다.
@@ -99,4 +99,4 @@ NCP 기본 스토리지 암호화는 KVM 3세대에서 미지원이다. 이번 �
 
 ## 검증 범위
 
-Python 안전성/스케줄 테스트와 Terraform mock plan은 실제 디스크 포맷·AWS/NCP 제어 없이 실행한다. 로컬 MySQL 컨테이너는 TLS/정상 정지·재시작 데이터 보존을 확인한다. LUKS 컨테이너 검사는 호스트 block device/privileged 권한 없이 일회용 일반 파일에서 헤더 생성·정상 키 승인·다른 키 거부만 확인한다. **실제 NCP 디바이스 마운트·systemd 부팅·제한 SSH 키 중계·정상 재부팅 데이터 보존은 검증 완료**했다. SSM Agent 등록/권한 갱신·실제 Run Command·스케줄 제어는 아직 검증 전이며 운영 전환 완료로 간주하지 않는다.
+Python 안전성/스케줄 테스트와 Terraform mock plan은 실제 디스크 포맷·AWS/NCP 제어 없이 실행한다. 로컬 MySQL 컨테이너는 TLS/정상 정지·재시작 데이터 보존을 확인한다. LUKS 컨테이너 검사는 호스트 block device/privileged 권한 없이 일회용 일반 파일에서 헤더 생성·정상 키 승인·다른 키 거부만 확인한다. **실제 NCP 디바이스 마운트·systemd 부팅·제한 SSH 키 중계·정상 재부팅 데이터 보존은 검증 완료**했다. SSM Agent 등록·실제 Run Command와 Lambda 시작 제어도 검증했다. 매일의 실행 성공 여부는 CloudWatch 알람과 서버 상태를 확인한다.

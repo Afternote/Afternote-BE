@@ -85,42 +85,55 @@ def main():
             failures.append(str(error))
 
     try:
-        request("POST", "/api/v1/deep-thought/categories", {"title": "x" * 11}, allowed={400})
-        diary = owned_create("/api/v1/diary", {
-            "title": marker, "content": "<p>Encrypted DB migration probe</p>",
-            "isDraft": True, "todayMood": "SOSO"}, "diaryId")
-        request("PATCH", f"/api/v1/diary/{diary}", {"title": marker + "-updated"})
-        records = request("GET", "/api/v1/diary?draftOnly=true&yearMonth=" + now.strftime("%Y-%m"))
-        if marker + "-updated" not in json.dumps(records):
-            raise RuntimeError("Diary write/read roundtrip mismatch")
-
-        category = owned_create("/api/v1/deep-thought/categories", {"title": category_marker}, "categoryId")
-        thought = owned_create("/api/v1/deep-thought", {
-            "title": marker, "content": "<p>Migration probe</p>", "isDraft": True,
-            "category": category_marker, "tags": ["migration-smoke"]}, "deepThoughtId")
-        request("PATCH", f"/api/v1/deep-thought/{thought}", {"title": marker + "-updated"})
-        request("PATCH", f"/api/v1/deep-thought/categories/{category}", {"title": category_marker + "u"})
-
-        note = owned_create("/api/v1/afternotes", {
-            "category": "SOCIAL", "title": marker, "isDraft": True,
-            "credentials": {"id": marker, "password": "synthetic-only-" + uuid.uuid4().hex}}, "afternoteId")
-        request("PATCH", f"/api/v1/afternotes/{note}", {"title": marker + "-updated"})
-        detail = request("GET", f"/api/v1/afternotes/{note}")
-        if marker not in json.dumps(detail):
-            raise RuntimeError("Afternote encryption write/read roundtrip mismatch")
-
-        letter = owned_create("/api/v1/time-letters", {
-            "title": marker, "status": "DRAFT", "deliveryMode": "DATE", "blocks": []},
-            "id", delete_path="/api/v1/time-letters", delete_body="timeLetterIds")
-        request("PATCH", f"/api/v1/time-letters/{letter}", {"title": marker + "-updated"})
-        request("GET", f"/api/v1/time-letters/{letter}")
-
-        signed = request("POST", "/api/v1/files/presigned-url", {
-            "directory": "documents", "extension": "pdf", "contentLength": 32})
-        if not signed.get("presignedUrl", "").startswith("https://") or not signed.get("fileKey"):
-            raise RuntimeError("S3 presigned response missing fields")
-    except Exception as error:
-        failures.append(str(error))
+        try:
+            request("POST", "/api/v1/deep-thought/categories", {"title": "x" * 11}, allowed={400})
+        except Exception as error:
+            failures.append(str(error))
+        try:
+            diary = owned_create("/api/v1/diary", {
+                "title": marker, "content": "<p>Encrypted DB migration probe</p>",
+                "isDraft": True, "todayMood": "SOSO"}, "diaryId")
+            request("PATCH", f"/api/v1/diary/{diary}", {"title": marker + "-updated"})
+            records = request("GET", "/api/v1/diary?draftOnly=true&yearMonth=" + now.strftime("%Y-%m"))
+            if marker + "-updated" not in json.dumps(records):
+                raise RuntimeError("Diary write/read roundtrip mismatch")
+        except Exception as error:
+            failures.append(str(error))
+        try:
+            category = owned_create("/api/v1/deep-thought/categories", {"title": category_marker}, "categoryId")
+            thought = owned_create("/api/v1/deep-thought", {
+                "title": marker, "content": "<p>Migration probe</p>", "isDraft": True,
+                "category": category_marker, "tags": ["migration-smoke"]}, "deepThoughtId")
+            request("PATCH", f"/api/v1/deep-thought/{thought}", {"title": marker + "-updated"})
+            request("PATCH", f"/api/v1/deep-thought/categories/{category}", {"title": category_marker + "u"})
+        except Exception as error:
+            failures.append(str(error))
+        try:
+            synthetic_password = "synthetic-only-" + uuid.uuid4().hex
+            note = owned_create("/api/v1/afternotes", {
+                "category": "SOCIAL", "title": marker, "isDraft": True,
+                "credentials": {"id": marker, "password": synthetic_password}}, "afternoteId")
+            request("PATCH", f"/api/v1/afternotes/{note}", {"title": marker + "-updated"})
+            detail = request("GET", f"/api/v1/afternotes/{note}")
+            if marker not in json.dumps(detail) or (detail.get("credentials") or {}).get("password") != synthetic_password:
+                raise RuntimeError("Afternote encryption write/read roundtrip mismatch")
+        except Exception as error:
+            failures.append(str(error))
+        try:
+            letter = owned_create("/api/v1/time-letters", {
+                "title": marker, "status": "DRAFT", "deliveryMode": "DATE", "blocks": []},
+                "id", delete_path="/api/v1/time-letters", delete_body="timeLetterIds")
+            request("PATCH", f"/api/v1/time-letters/{letter}", {"title": marker + "-updated"})
+            request("GET", f"/api/v1/time-letters/{letter}")
+        except Exception as error:
+            failures.append(str(error))
+        try:
+            signed = request("POST", "/api/v1/files/presigned-url", {
+                "directory": "documents", "extension": "pdf", "contentLength": 32})
+            if not signed.get("presignedUrl", "").startswith("https://") or not signed.get("fileKey"):
+                raise RuntimeError("S3 presigned response missing fields")
+        except Exception as error:
+            failures.append(str(error))
     finally:
         for path, body in reversed(created):
             try:

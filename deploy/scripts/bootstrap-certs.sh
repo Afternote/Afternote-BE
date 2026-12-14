@@ -16,6 +16,8 @@ LIVE_DIR="${CONF_DIR}/live/${DOMAIN}"
 LIVE_PEM="${LIVE_DIR}/fullchain.pem"
 
 mkdir -p "${CONF_DIR}" "${WWW_DIR}"
+# ACME files are public. The deployment's umask 077 must not block nginx workers.
+chmod 0755 "${WWW_DIR}"
 
 have_tls() {
   sudo test -f "${LIVE_PEM}" && sudo test -f "${LIVE_DIR}/privkey.pem"

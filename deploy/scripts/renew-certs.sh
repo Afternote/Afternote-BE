@@ -72,6 +72,8 @@ if [ -z "${CERTBOT_EMAIL:-}" ] && [ "${DRY_RUN}" -eq 0 ]; then
 fi
 
 mkdir -p "${CONF_DIR}" "${WWW_DIR}"
+# Only the public challenge webroot is traversable; keep certificate keys private.
+chmod 0755 "${WWW_DIR}"
 
 if ! docker compose exec -T nginx nginx -t >/dev/null 2>&1; then
   echo "[ERROR] nginx is not running or nginx -t failed; webroot needs :80"

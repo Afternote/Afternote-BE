@@ -58,22 +58,24 @@ jobs:
             aws-production|ncp-production) ;;
             *) echo 'Set ACTIVE_DEPLOY_ENVIRONMENT or choose a target.' >&2; exit 1 ;;
           esac
-          echo "environment=$target" >> "$GITHUB_OUTPUT"
-          if [[ "$target" == ncp-production ]]; then
-            echo "prefix=NCP" >> "$GITHUB_OUTPUT"
-            echo "host_secret=NCP_DEPLOY_HOST" >> "$GITHUB_OUTPUT"
-            echo "user_secret=NCP_DEPLOY_USER" >> "$GITHUB_OUTPUT"
-            echo "key_secret=NCP_DEPLOY_SSH_KEY" >> "$GITHUB_OUTPUT"
-            echo "fingerprint_secret=NCP_DEPLOY_HOST_FINGERPRINT" >> "$GITHUB_OUTPUT"
-            echo "env_secret=NCP_DEPLOY_ENV_FILE" >> "$GITHUB_OUTPUT"
-          else
-            echo "prefix=AWS" >> "$GITHUB_OUTPUT"
-            echo "host_secret=EC2_HOST" >> "$GITHUB_OUTPUT"
-            echo "user_secret=EC2_USER" >> "$GITHUB_OUTPUT"
-            echo "key_secret=EC2_KEY" >> "$GITHUB_OUTPUT"
-            echo "fingerprint_secret=AWS_DEPLOY_HOST_FINGERPRINT" >> "$GITHUB_OUTPUT"
-            echo "env_secret=DEPLOY_PRODUCTION_ENV" >> "$GITHUB_OUTPUT"
-          fi
+          {
+            echo "environment=$target"
+            if [[ "$target" == ncp-production ]]; then
+              echo "prefix=NCP"
+              echo "host_secret=NCP_DEPLOY_HOST"
+              echo "user_secret=NCP_DEPLOY_USER"
+              echo "key_secret=NCP_DEPLOY_SSH_KEY"
+              echo "fingerprint_secret=NCP_DEPLOY_HOST_FINGERPRINT"
+              echo "env_secret=NCP_DEPLOY_ENV_FILE"
+            else
+              echo "prefix=AWS"
+              echo "host_secret=EC2_HOST"
+              echo "user_secret=EC2_USER"
+              echo "key_secret=EC2_KEY"
+              echo "fingerprint_secret=AWS_DEPLOY_HOST_FINGERPRINT"
+              echo "env_secret=DEPLOY_PRODUCTION_ENV"
+            fi
+          } >> "$GITHUB_OUTPUT"
 
   preflight:
     runs-on: ubuntu-latest

@@ -1,8 +1,8 @@
 # NCP 15시간 운영: 기존 AWS EventBridge 기반 제어 준비
 
-**최신 암호화 구성:** [자동 잠금 해제 문서](../../docs/infrastructure/encrypted-db-and-daily-start.md). 시작 순서는 앱 relay → DB VM → SSM 고정 명령으로 LUKS 열기 → MySQL/HTTPS 준비 확인이다. 최신 실제 plan은 17 add / 0 change / 0 destroy, 기본 비활성이며 relay managed-node ID 없이는 활성화할 수 없다.
+**최신 암호화 구성:** [자동 잠금 해제 문서](../../docs/infrastructure/encrypted-db-and-daily-start.md). 시작 순서는 앱 relay → DB VM → SSM 고정 명령으로 LUKS 열기 → MySQL/HTTPS 준비 확인이다. 기본값은 비활성이며 relay managed-node ID 없이는 활성화할 수 없다. 운영 적용 후에는 Lambda 직렬화를 위한 DynamoDB lease와 AWS 정지 보존 스케줄을 포함해 19개 리소스를 관리한다.
 
-이 root는 **작성·검증용으로 준비했으며 apply하지 않았다.** 기존 AWS EC2/RDS/Lambda/Scheduler를 수정하지 않는다. NCP 서버를 생성하거나 실제 시작·정지 API를 호출하지 않았다.
+이 root는 NCP 운영 전환에 적용했다. 기존 AWS EC2/RDS 리소스는 소유하지 않는다. 원래 AWS 일일 스케줄은 별도로 비활성화하고, 이 root의 stop-only 스케줄로 기존 서버를 정지 보존한다. 계정별 ID·IP와 실행 결과는 Git 제외 운영 기록에 보관한다.
 
 ## 구성
 
@@ -29,7 +29,7 @@ NCP 서버 제어는 [Server API](https://api.ncloud-docs.com/docs/compute-vserv
 
 `enabled=false`가 기본값이다. 두 스케줄은 DISABLED이며 Lambda도 `CONTROL_ENABLED=false`라 수동 invoke를 해도 API/SSM 호출 없이 disabled로 반환한다.
 
-활성화에는 실제 NCP 앱/DB ID와 앱 공인 IPv4가 필요하다. 현재는 서버가 없으므로 빈 기본값으로 비활성 계획만 준비했다. **NCP API 키는 기존 두 개를 사용한다. 별도로 LUKS 무작위 키·앱 전용 SSH 키·SSM 1회 activation을 설치 단계에서 준비한다.**
+활성화에는 실제 NCP 앱/DB ID와 앱 공인 IPv4가 필요하다. 저장소의 기본값은 빈 값으로 유지하며, 실제 값과 `enabled=true`는 Git 제외 로컬 tfvars에만 기록한다. **NCP API 키는 기존 두 개를 사용한다. 별도로 LUKS 무작위 키·앱 전용 SSH 키·SSM 1회 activation을 설치 단계에서 준비한다.**
 
 실행 시에도 다음 조건을 검사한다.
 
@@ -63,7 +63,7 @@ Scheduler 전달 재시도와 Lambda 비동기 재시도 모두 최대 이벤트
 
 SSM Parameter 이름은 `/afternote/ncp/scheduler/credentials`이며 JSON 형식은 기존 로컬 `.credentials.json`과 같다. Lambda가 실행할 때 WithDecryption으로 읽는다. **키 값은 Terraform 변수/state나 Lambda 환경변수에 넣지 않는다.**
 
-실제 전환 준비 때만 아래 명령으로 기존 로컬 키 두 개를 Standard SecureString에 보관한다. 이번 작업에서 실행하지 않았다. 명령줄에는 비밀값 대신 파일 경로를 전달한다.
+실제 전환 준비 때만 아래 명령으로 기존 로컬 키 두 개를 Standard SecureString에 보관한다. 실제 운영에서는 이미 설정했으므로 재등록할 필요가 없다. 명령줄에는 비밀값 대신 파일 경로를 전달한다.
 
 ```bash
 aws --profile afternote-pm --region ap-northeast-2 ssm put-parameter \
@@ -73,7 +73,7 @@ aws --profile afternote-pm --region ap-northeast-2 ssm put-parameter \
 
 기존 파라미터를 변경할 때만 명시적으로 `--overwrite`를 사용한다. 기본 AWS-managed SSM key를 사용하며, customer-managed key를 쓰는 경우에만 `credentials_kms_key_arn`과 키 정책을 설정한다. NCP 서브 계정의 API Source가 제한되어 있다면 Lambda의 API 접근도 허용돼야 한다.
 
-2026-12-13 `backend.hcl`(gitignored, 0600)로 원격 S3 backend 연결을 완료하고 실제 AWS 계정 plan에서 **17 add / 0 change / 0 destroy**를 확인했다. apply하지 않았으며 기본 비활성이다. 원격 상태 key는 `ncp/scheduler/terraform.tfstate`이다. 기존 AWS `prod/terraform.tfstate`, NCP 서버 `ncp/prod/terraform.tfstate`와 분리한다. 기존 상태를 migrate하거나 원본 스케줄 이름을 이 root로 import하지 않는다.
+`backend.hcl`(gitignored, 0600)로 원격 S3 backend를 사용한다. 원래 비활성 계획을 검토한 뒤 전환 시 실제 relay와 서버 ID로 적용했다. 원격 상태 key는 `ncp/scheduler/terraform.tfstate`이다. 기존 AWS `prod/terraform.tfstate`, NCP 서버 `ncp/prod/terraform.tfstate`와 분리한다. 기존 상태를 migrate하거나 원본 스케줄 이름을 이 root로 import하지 않는다.
 
 ## 검증과 후속 순서
 
@@ -84,7 +84,7 @@ terraform -chdir=infra/terraform-ncp-scheduler test -no-color
 python3 -m unittest discover -s infra/terraform-ncp-scheduler/tests -p 'test_*.py'
 ```
 
-실제 반영은 서버 생성·초기 설치·복원 리허설 후 별도 단계다.
+신규 환경에서의 적용 순서는 다음과 같다.
 
 1. 새 스케줄러를 기본 비활성으로 준비하고 Parameter/알림 권한을 검증한다.
 2. NCP 생성 후 compute root 출력의 앱/DB ID·공인 IP를 이 root의 로컬 tfvars에 넣는다.

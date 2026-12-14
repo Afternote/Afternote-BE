@@ -52,7 +52,7 @@ NCP 기본 스토리지 암호화는 KVM 3세대에서 미지원이다. 이번 �
 ## 파일과 생성 계획
 
 - NCP root: 추가 `ncloud_block_storage.db_data` 20GB CB1, 반환 보호/`prevent_destroy`. **17 add / 0 change / 0 destroy** 실제 계정 plan 통과. `storage_plan.encryption_managed_by_terraform=false`: cloud volume과 별도로 호스트 스크립트가 암호화를 관리함을 표시한다. 실제 설치 완료 여부는 호스트 검증 기록을 확인한다.
-- AWS scheduler root: relay 4개, DynamoDB lease, 기존 AWS stop-only 보존 스케줄을 포함해 **19개 리소스**를 관리한다. 스케줄과 Lambda는 비활성 기본값. `unlock_relay_managed_id`가 없으면 활성화 불가.
+- AWS scheduler root: relay 4개와 DynamoDB lease를 포함해 **18개 리소스**를 관리한다. 스케줄과 Lambda는 비활성 기본값. `unlock_relay_managed_id`가 없으면 활성화 불가.
 - `deploy/ncp/db-volume.py`: 최초 initialize, idempotent unlock/mount, MySQL 시작 전 check.
 - `deploy/ncp/install-db-encryption.sh`: DB root helper와 제한 SSH 계정 준비. 포맷하지 않음.
 - `deploy/ncp/install-unlock-relay.sh`: 앱 SSM Agent·전용 SSH 키·relay 준비. AWS 등록하지 않음.

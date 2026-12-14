@@ -124,35 +124,6 @@ resource "aws_scheduler_schedule" "daily" {
   }
 }
 
-variable "legacy_keep_stopped_start" {
-  description = "UTC time after DNS cache drain; stop-only AWS cold standby begins then. Disable this root before AWS return."
-  type        = string
-  default     = null
-}
-
-# Original AWS start/stop schedules remain disabled. This NCP-owned, stop-only
-# schedule preserves the old machines while stopping RDS after its 7-day auto-start.
-resource "aws_scheduler_schedule" "legacy_keep_stopped" {
-  name                         = "${var.project_name}-aws-cold-standby"
-  group_name                   = aws_scheduler_schedule_group.ncp.name
-  schedule_expression          = "rate(1 hour)"
-  schedule_expression_timezone = "UTC"
-  start_date                   = var.legacy_keep_stopped_start
-  state                        = var.enabled ? "ENABLED" : "DISABLED"
-  flexible_time_window {
-    mode = "OFF"
-  }
-  target {
-    arn      = "arn:aws:lambda:${var.aws_region}:${var.aws_account_id}:function:${var.project_name}-stop-env"
-    role_arn = "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-eventbridge-scheduler"
-    input    = jsonencode({ reason = "NCP active; preserve original AWS cold standby" })
-    retry_policy {
-      maximum_event_age_in_seconds = 300
-      maximum_retry_attempts       = 2
-    }
-  }
-}
-
 resource "aws_cloudwatch_metric_alarm" "lambda_errors" {
   alarm_name          = "${local.name}-errors"
   namespace           = "AWS/Lambda"

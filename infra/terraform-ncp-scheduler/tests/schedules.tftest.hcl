@@ -31,7 +31,6 @@ run "disabled_by_default" {
     condition = (
       aws_scheduler_schedule.daily["start"].state == "DISABLED" &&
       aws_scheduler_schedule.daily["stop"].state == "DISABLED" &&
-      aws_scheduler_schedule.legacy_keep_stopped.state == "DISABLED" &&
       aws_lambda_function.controller.environment[0].variables.CONTROL_ENABLED == "false"
     )
     error_message = "Preparing scheduler infrastructure must not activate cloud control."

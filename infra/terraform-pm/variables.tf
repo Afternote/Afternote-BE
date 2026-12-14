@@ -63,9 +63,10 @@ variable "db_username" {
 }
 
 variable "db_password" {
-  description = "RDS master password (store in terraform.tfvars, never commit)"
+  description = "Legacy recovery input only; compute is retired. Never commit a password."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "db_allocated_storage" {

@@ -1,8 +1,8 @@
 # NCP 15시간 운영: 기존 AWS EventBridge 기반 제어 준비
 
-**최신 암호화 구성:** [자동 잠금 해제 문서](../../docs/infrastructure/encrypted-db-and-daily-start.md). 시작 순서는 앱 relay → DB VM → SSM 고정 명령으로 LUKS 열기 → MySQL/HTTPS 준비 확인이다. 기본값은 비활성이며 relay managed-node ID 없이는 활성화할 수 없다. 운영 적용 후에는 Lambda 직렬화를 위한 DynamoDB lease와 AWS 정지 보존 스케줄을 포함해 19개 리소스를 관리한다.
+**최신 암호화 구성:** [자동 잠금 해제 문서](../../docs/infrastructure/encrypted-db-and-daily-start.md). 시작 순서는 앱 relay → DB VM → SSM 고정 명령으로 LUKS 열기 → MySQL/HTTPS 준비 확인이다. 기본값은 비활성이며 relay managed-node ID 없이는 활성화할 수 없다. 운영 적용 후에는 Lambda 직렬화를 위한 DynamoDB lease를 포함해 18개 리소스를 관리한다.
 
-이 root는 NCP 운영 전환에 적용했다. 기존 AWS EC2/RDS 리소스는 소유하지 않는다. 원래 AWS 일일 스케줄은 별도로 비활성화하고, 이 root의 stop-only 스케줄로 기존 서버를 정지 보존한다. 계정별 ID·IP와 실행 결과는 Git 제외 운영 기록에 보관한다.
+이 root는 NCP 운영 전환에 적용했다. 기존 AWS EC2/RDS 리소스는 소유하지 않는다. 원래 AWS compute는 백업 후 삭제했고, 원래 일일 스케줄 및 이 root의 과거 stop-only 보존 스케줄도 제거했다. 계정별 ID·IP와 실행 결과는 Git 제외 운영 기록에 보관한다.
 
 ## 구성
 
@@ -93,7 +93,7 @@ python3 -m unittest discover -s infra/terraform-ncp-scheduler/tests -p 'test_*.p
 5. DNS/활성 배포를 전환한 후에만 `enabled=true`로 활성화한다.
 6. 첫 03시 종료와 다음 12시 시작을 실제 관찰한다. AWS 복귀 때는 이 root를 먼저 비활성화하고 최신 데이터 복원 후 원본 AWS 스케줄을 재활성화한다.
 
-원래 AWS는 NCP 소유 stop-only cold-standby 스케줄로 정지 보존한다. AWS 복귀 전 이 root의 `enabled=false`를 먼저 적용해 **daily 두 개와 cold standby를 모두 비활성화**한다. RDS는 7일 후 자동 재기동하므로 hourly stop-only 검사로 다시 정지하며 데이터는 삭제하지 않는다.
+기존 AWS compute는 백업 후 퇴역하는 정책으로 변경했다. hourly cold-standby 스케줄은 제거했고, 일일 NCP 시작/종료 두 개는 그대로 유지한다. 원래 AWS daily 스케줄이 삭제된 상태도 시작 보호 조건에서 허용하며, 권한 오류나 활성 스케줄은 계속 거부한다. AWS 복귀는 snapshot/최신 데이터 복원 및 새 IP/endpoint 검증 후 진행한다.
 
 ## Scheduler 입력 주의
 

@@ -1,5 +1,8 @@
 resource "aws_s3_bucket" "uploads" {
   bucket = "afternote-storage-079477842373-ap-northeast-2"
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "uploads" {
@@ -23,6 +26,9 @@ resource "aws_cloudfront_origin_access_control" "uploads" {
 }
 
 resource "aws_cloudfront_distribution" "uploads" {
+  lifecycle {
+    prevent_destroy = true
+  }
   enabled         = true
   is_ipv6_enabled = true
   price_class     = "PriceClass_200"
@@ -69,6 +75,9 @@ resource "aws_s3_bucket_policy" "uploads" {
 # separate from the Terraform operator and limit access to this bucket.
 resource "aws_iam_user" "uploads" {
   name = "afternote-app-uploads"
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_iam_user_policy" "uploads" {
@@ -85,6 +94,9 @@ resource "aws_iam_user_policy" "uploads" {
 
 resource "aws_iam_access_key" "uploads" {
   user = aws_iam_user.uploads.name
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_key_pair" "deploy" {

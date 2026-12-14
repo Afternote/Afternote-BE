@@ -9,7 +9,7 @@
 - 시작은 앱 → DB → SSM relay의 제한 명령으로 LUKS 해제 → MySQL/HTTPS 준비 확인 순서다. DB의 자체 인터넷 연결은 필요하지 않다.
 - 종료는 앱의 정상 정지 확인 → DB 정상 정지 확인 순서다. 강제 정지로 대체하지 않는다.
 - CloudWatch `afternote-ncp-env-errors`, `afternote-ncp-env-delivery-failures` 알람과 기존 SNS를 확인한다. 실패가 나면 15시간 과금으로 자동 수렴한다고 가정하지 않는다.
-- 기존 AWS는 `afternote-aws-cold-standby`의 시간당 stop-only 호출로 정지 보존한다. RDS의 7일 후 자동 재기동에 대비한다. AWS EBS/RDS 저장소와 유지 중인 S3 등의 비용은 계속 발생한다.
+- 사용자 승인으로 기존 AWS EC2/EBS/RDS/EIP를 퇴역하고, 암호화된 복구 AMI/EBS snapshot 및 RDS snapshot만 보관한다. 이전 hourly cold-standby 스케줄은 제거했다. 백업 스토리지·유지 중인 S3/CloudFront·제어 서비스 비용은 남는다. 실행별 최종 삭제/검증 결과는 Git 제외 운영 기록을 확인한다.
 
 ## 배포와 점검
 
@@ -23,11 +23,11 @@ API 검증은 지정한 계약 테스트 계정의 GET 계약 검사와 소유 �
 
 ## AWS로 돌아갈 때
 
-1. NCP scheduler root에 `enabled=false`를 적용해 **NCP 일일 두 개와 AWS cold-standby를 모두** 중단한다. CloudWatch/콘솔에서 상태를 확인한다.
-2. DB를 private로 둘 AWS 네트워크와 RDS 접근 정책을 검토한다. 이전 상태를 무조건 복원하지 않는다.
-3. NCP 앱·배치 쓰기를 중단하고 현재 MySQL 전체와 Redis를 암호화 백업한다. [이전 도구](migration-stage2-runbook.md)로 AWS에 역방향 복원하고 행/스키마/내용 해시를 비교한다. 전환 당시 남겨 둔 옛 RDS는 최신 데이터가 아니다.
-4. 기존 AWS 앱의 자동 기동 방지 marker와 restart 정책을 의도적으로 해제하고 새 DB 설정·TLS·이미지 digest를 준비한다. NCP와 AWS에서 배치를 동시에 켜지 않는다.
-5. AWS IP를 직접 지정한 TLS/헬스/API 검증 후 DNS를 AWS로 바꾼다. AWS 배포 secret·DB 호스트·Redis digest·호스트 지문을 검토한 뒤 활성 대상을 `aws-production`으로 전환한다.
-6. AWS TLS 갱신을 켜고 NCP 갱신을 끈다. 원래 AWS 일일 스케줄은 데이터/트래픽 전환 뒤에만 다시 켠다. NCP는 복귀 확인 전까지 삭제하지 않는다.
+1. NCP scheduler root에 `enabled=false`를 적용해 NCP 일일 시작/종료를 중단한다. 기존 AWS cold-standby는 삭제돼 있다.
+2. 기존 AWS 서버·RDS·EIP는 삭제했으므로 다시 켜는 방식으로 복귀할 수 없다. 검증된 암호화 AMI/RDS snapshot으로 격리 환경에 복구하거나, 보존한 Terraform blueprint(퇴역 전 Git commit `303b9b6`)로 새 compute를 준비한다. 현재 AWS root는 S3/CloudFront/업로드 IAM/shared SNS와 무료 네트워크만 유지하며 EC2/RDS를 재생성하지 않는다.
+3. 기존 백업은 AWS 원본이 쓰기를 중단한 시점의 데이터다. 복귀 직전 NCP 앱·배치 쓰기를 중단하고 **최신** MySQL/Redis를 암호화 백업한다. 새 AWS의 비어 있는 대상 DB에 복원하고 스키마/행 수/내용 해시를 검증한다. snapshot 복원으로 이미 데이터가 들어 있는 DB에 덮어쓰지 않는다.
+4. RDS는 private로 구성한다. 새 IP/DB endpoint, TLS, 현재 앱 이미지 digest, Redis digest, SSH 호스트 지문을 준비한다. AMI에 남은 과거 DB 주소와 인증서를 그대로 활성화하지 않는다. 원래 compose 자동 기동 방지 marker 및 restart=no가 복원되므로 데이터 전환이 끝난 뒤에만 의도적으로 해제한다.
+5. GitHub `AWS_DEPLOY_ENVIRONMENT_ID=retired` 보호를 새 환경 검증 후 `aws-production`으로 되돌리고, EC2_HOST/USER/KEY 및 AWS_DEPLOY_HOST_FINGERPRINT, DEPLOY_PRODUCTION_ENV, AWS_EXPECTED_DB_HOST를 새 대상 값으로 갱신한다. AWS IP를 직접 지정한 TLS/헬스/API 검증 후 DNS와 활성 배포 대상을 전환한다.
+6. AWS TLS 갱신과 새 AWS 일일 스케줄은 쓰기/트래픽 전환 후에만 켠다. NCP와 AWS의 배치를 동시에 켜지 않는다. NCP는 복귀 확인 전까지 삭제하지 않는다.
 
 DNS만 옛 AWS로 되돌리면 NCP에서 받은 최신 쓰기가 유실된다. 복귀도 데이터 이전 작업으로 처리한다.

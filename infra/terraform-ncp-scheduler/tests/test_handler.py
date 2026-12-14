@@ -124,6 +124,13 @@ class ControlTest(unittest.TestCase):
         self.ssm.get_parameter.assert_not_called()
         self.assertEqual(self.client.changes, [])
 
+    def test_retired_aws_schedules_do_not_block_ncp_start(self):
+        class RetiredSchedule(Exception):
+            response = {"Error": {"Code": "ResourceNotFoundException"}}
+        self.scheduler.get_schedule.side_effect = RetiredSchedule()
+        self.assertEqual(self.execute()["status"], "started")
+        self.assertEqual(self.client.changes, [("111", "RUN"), ("222", "RUN")])
+
     def test_stale_event_does_not_wake_servers(self):
         with self.assertRaises(module.ControlError):
             self.execute(scheduled=self.now - timedelta(minutes=6))

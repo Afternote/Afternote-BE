@@ -1,6 +1,6 @@
 [Unit]
 Description=AfterNote Let's Encrypt renew (webroot)
-After=docker.service
+After=docker.service afternote-compose.service
 Requires=docker.service
 
 [Service]

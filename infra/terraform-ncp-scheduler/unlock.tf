@@ -60,10 +60,10 @@ resource "aws_ssm_document" "unlock" {
 
 output "unlock_setup" {
   value = {
-    activation_iam_role    = aws_iam_role.unlock_relay.name
-    managed_node_id        = var.unlock_relay_managed_id
-    document               = aws_ssm_document.unlock.name
-    key_parameter          = "/afternote/ncp/mysql/luks-key"
-    registration_installed = false
+    activation_iam_role               = aws_iam_role.unlock_relay.name
+    managed_node_id                   = var.unlock_relay_managed_id
+    document                          = aws_ssm_document.unlock.name
+    key_parameter                     = "/afternote/ncp/mysql/luks-key"
+    registration_managed_by_terraform = false
   }
 }

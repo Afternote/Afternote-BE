@@ -3,6 +3,9 @@ name: Deploy with Docker
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'infra/**'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       target:

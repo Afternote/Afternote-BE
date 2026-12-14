@@ -34,11 +34,15 @@ VENV_DIR="${CONTRACT_VENV_DIR:-${ROOT_DIR}/.contract-venv}"
 echo "Contract test target: ${BASE_URL}"
 echo "Exclude path regex: ${EXCLUDE_PATH_REGEX}"
 
-python3 -m venv "${VENV_DIR}"
+if [[ ${CONTRACT_USE_INSTALLED_VENV:-false} != true ]]; then
+  python3 -m venv "${VENV_DIR}"
+fi
 # shellcheck disable=SC1091
 source "${VENV_DIR}/bin/activate"
-python -m pip install --upgrade pip
-python -m pip install -r "${ROOT_DIR}/scripts/contract-requirements.txt"
+if [[ ${CONTRACT_USE_INSTALLED_VENV:-false} != true ]]; then
+  python -m pip install --upgrade pip
+  python -m pip install -r "${ROOT_DIR}/scripts/contract-requirements.txt"
+fi
 
 # Keep credentials and response bodies out of argv, shared /tmp and public CI logs.
 ACCESS_TOKEN="$(python "${ROOT_DIR}/scripts/contract-login.py")"

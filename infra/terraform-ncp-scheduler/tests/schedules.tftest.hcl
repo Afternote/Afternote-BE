@@ -64,10 +64,10 @@ run "cannot_enable_before_server_ids_exist" {
 run "prepared_cutover_configuration" {
   command = plan
   variables {
-    enabled             = true
-    ncp_app_instance_id = "111"
-    ncp_db_instance_id  = "222"
-    ncp_app_public_ip   = "203.0.113.10"
+    enabled                 = true
+    ncp_app_instance_id     = "111"
+    ncp_db_instance_id      = "222"
+    ncp_app_public_ip       = "203.0.113.10"
     unlock_relay_managed_id = "mi-0123456789abcdef0"
   }
   assert {
@@ -79,10 +79,10 @@ run "prepared_cutover_configuration" {
 run "cannot_enable_without_encryption_relay" {
   command = plan
   variables {
-    enabled = true
+    enabled             = true
     ncp_app_instance_id = "111"
-    ncp_db_instance_id = "222"
-    ncp_app_public_ip = "203.0.113.10"
+    ncp_db_instance_id  = "222"
+    ncp_app_public_ip   = "203.0.113.10"
   }
   expect_failures = [aws_lambda_function.controller]
 }

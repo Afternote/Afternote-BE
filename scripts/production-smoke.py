@@ -28,6 +28,7 @@ def main():
     failures = []
     count = 0
     marker = "migration-smoke-" + uuid.uuid4().hex[:12]
+    category_marker = uuid.uuid4().hex[:8]
 
     def request(method, path, body=None, *, authenticated=True, allowed=None):
         nonlocal count
@@ -84,6 +85,7 @@ def main():
             failures.append(str(error))
 
     try:
+        request("POST", "/api/v1/deep-thought/categories", {"title": "x" * 11}, allowed={400})
         diary = owned_create("/api/v1/diary", {
             "title": marker, "content": "<p>Encrypted DB migration probe</p>",
             "isDraft": True, "todayMood": "SOSO"}, "diaryId")
@@ -92,12 +94,12 @@ def main():
         if marker + "-updated" not in json.dumps(records):
             raise RuntimeError("Diary write/read roundtrip mismatch")
 
-        category = owned_create("/api/v1/deep-thought/categories", {"title": marker}, "categoryId")
+        category = owned_create("/api/v1/deep-thought/categories", {"title": category_marker}, "categoryId")
         thought = owned_create("/api/v1/deep-thought", {
             "title": marker, "content": "<p>Migration probe</p>", "isDraft": True,
-            "category": marker, "tags": ["migration-smoke"]}, "deepThoughtId")
+            "category": category_marker, "tags": ["migration-smoke"]}, "deepThoughtId")
         request("PATCH", f"/api/v1/deep-thought/{thought}", {"title": marker + "-updated"})
-        request("PATCH", f"/api/v1/deep-thought/categories/{category}", {"title": marker + "-updated"})
+        request("PATCH", f"/api/v1/deep-thought/categories/{category}", {"title": category_marker + "u"})
 
         note = owned_create("/api/v1/afternotes", {
             "category": "SOCIAL", "title": marker, "isDraft": True,

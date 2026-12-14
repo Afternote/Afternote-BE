@@ -2,6 +2,7 @@ package com.afternote.domain.deepthought.dto;
 
 import com.afternote.global.sanitizer.MindRecordHtmlSchema;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 import java.util.List;
@@ -21,6 +22,7 @@ public record DeepThoughtUpdateRequest(
         Boolean isDraft,
 
         @Schema(description = "카테고리", example = "나의 가치관")
+        @Size(max = 10, message = "카테고리명은 10자 이하여야 합니다.")
         @Getter
         String category,
 

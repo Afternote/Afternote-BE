@@ -95,7 +95,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
   ensure_renewal_webroot
   chown_certs
   echo "[INFO] certbot renew --dry-run (must use webroot, not bind :80)"
-  run_renew --dry-run
+  run_renew --dry-run --no-random-sleep-on-renew
   chown_certs
   echo "[INFO] dry-run OK"
   exit 0

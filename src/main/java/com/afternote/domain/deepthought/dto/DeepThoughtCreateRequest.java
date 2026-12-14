@@ -4,6 +4,7 @@ import com.afternote.global.sanitizer.MindRecordHtmlSchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 import java.util.List;
@@ -27,6 +28,7 @@ public record DeepThoughtCreateRequest(
 
         @Schema(description = "카테고리", example = "나의 가치관")
         @NotBlank(message = "카테고리는 필수입니다.")
+        @Size(max = 10, message = "카테고리명은 10자 이하여야 합니다.")
         @Getter
         String category,
 

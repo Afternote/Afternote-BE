@@ -7,6 +7,7 @@
 - 한국 시간 12:00 시작 요청, 다음 날 03:00 종료 요청이다. 부팅·종료 대기 시간만큼 실제 사용 시간에 차이가 있다.
 - AWS EventBridge의 `afternote-ncp` 그룹이 새 Lambda를 호출한다. 원래 AWS `default` 그룹의 일일 시작/종료 스케줄은 비활성 상태로 보존한다.
 - 시작은 앱 → DB → SSM relay의 제한 명령으로 LUKS 해제 → MySQL/HTTPS 준비 확인 순서다. DB의 자체 인터넷 연결은 필요하지 않다.
+- NCP VM의 RUN 상태와 guest SSH 준비는 다를 수 있다. relay는 SSH transport exit 255만 180초 내에서 재시도한다(SSM 실행 제한 240초). 호스트 지문 검증은 유지하고 실제 unlock/mount 실패는 즉시 실패한다. 호스트 helper 변경은 앱 이미지 배포와 별도로 `/usr/local/sbin/afternote-unlock-relay`에 설치한다.
 - 종료는 앱의 정상 정지 확인 → DB 정상 정지 확인 순서다. 강제 정지로 대체하지 않는다.
 - CloudWatch `afternote-ncp-env-errors`, `afternote-ncp-env-delivery-failures` 알람과 기존 SNS를 확인한다. 실패가 나면 15시간 과금으로 자동 수렴한다고 가정하지 않는다.
 - 사용자 승인으로 기존 AWS EC2/EBS/RDS/EIP를 퇴역하고, 암호화된 복구 AMI/EBS snapshot 및 RDS snapshot만 보관한다. 이전 hourly cold-standby 스케줄은 제거했다. 백업 스토리지·유지 중인 S3/CloudFront·제어 서비스 비용은 남는다. 실행별 최종 삭제/검증 결과는 Git 제외 운영 기록을 확인한다.

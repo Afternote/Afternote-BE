@@ -8,11 +8,12 @@ import re
 import resource
 import subprocess
 import sys
+import time
 
 CONFIG = Path('/etc/afternote/unlock-relay.json')
 
 
-def relay(ssm, config, runner=subprocess.run):
+def relay(ssm, config, runner=subprocess.run, clock=time.monotonic, sleep=time.sleep):
     if config['db_host'] != '10.60.2.10' or not ipaddress.ip_address(config['db_host']).is_private:
         raise ValueError('Unexpected private DB target')
     if config['parameter'] != '/afternote/ncp/mysql/luks-key':
@@ -21,11 +22,26 @@ def relay(ssm, config, runner=subprocess.run):
     if not re.fullmatch(r'[0-9a-f]{64}', key):
         raise ValueError('Invalid encryption key')
     # Forced DB-side command, root-only files, pinned SSH host key. No ProxyCommand.
-    runner(['ssh', '-F', '/dev/null', '-T', '-i', '/etc/afternote/unlock-ssh-key',
+    args = ['ssh', '-F', '/dev/null', '-T', '-i', '/etc/afternote/unlock-ssh-key',
             '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'UserKnownHostsFile=/etc/afternote/db-known-hosts', '-o', 'ConnectTimeout=10',
-            'cryptunlock@' + config['db_host']], input=(key + '\n').encode(),
-           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=240)
+            'cryptunlock@' + config['db_host']]
+    # NCP RUN means the VM is running, before guest networking/SSH is ready.
+    # Retry SSH transport failures within one SSM command (240s), preserving
+    # strict host-key checking. A remote unlock/mount error fails immediately.
+    deadline = clock() + 180
+    while True:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise TimeoutError('Private DB SSH did not become ready')
+        try:
+            runner(args, input=(key + '\n').encode(), stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True, timeout=remaining)
+            return
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 255 or deadline - clock() <= 5:
+                raise
+            sleep(5)
 
 
 def main():

@@ -113,6 +113,33 @@ class RelayTest(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             relay.relay(self.ssm, self.config, Mock(side_effect=subprocess.TimeoutExpired('ssh', 240)))
 
+    def test_cold_boot_ssh_refusal_retries_inside_one_command(self):
+        tick = [0]
+        def sleep(seconds): tick[0] += seconds
+        runner = Mock(side_effect=[subprocess.CalledProcessError(255, 'ssh'), None])
+        relay.relay(self.ssm, self.config, runner, clock=lambda: tick[0], sleep=sleep)
+        self.assertEqual(runner.call_count, 2)
+        self.ssm.get_parameter.assert_called_once()
+        for call in runner.call_args_list:
+            self.assertIn('StrictHostKeyChecking=yes', call.args[0])
+            self.assertNotIn(KEY.decode(), str(call.args))
+            self.assertEqual(call.kwargs['input'], KEY + b'\n')
+        self.assertLess(runner.call_args.kwargs['timeout'], runner.call_args_list[0].kwargs['timeout'])
+
+    def test_persistent_ssh_failure_has_a_bounded_wait(self):
+        tick = [0]
+        def sleep(seconds): tick[0] += seconds
+        runner = Mock(side_effect=subprocess.CalledProcessError(255, 'ssh'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            relay.relay(self.ssm, self.config, runner, clock=lambda: tick[0], sleep=sleep)
+        self.assertLessEqual(tick[0], 180)
+
+    def test_remote_unlock_error_does_not_retry_or_weaken_checks(self):
+        runner = Mock(side_effect=subprocess.CalledProcessError(1, 'ssh'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            relay.relay(self.ssm, self.config, runner)
+        self.assertEqual(runner.call_count, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -45,7 +45,7 @@ public class DeepThoughtController {
     public ApiResponse<DeepThoughtResponse> updateDeepThought(
             @Parameter(hidden = true) @UserId Long userId,
             @PathVariable Long deepThoughtId,
-            @RequestBody DeepThoughtUpdateRequest request
+            @Valid @RequestBody DeepThoughtUpdateRequest request
     ) {
         return ApiResponse.success(deepThoughtService.updateDeepThought(userId, deepThoughtId, request));
     }

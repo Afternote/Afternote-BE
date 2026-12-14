@@ -114,6 +114,7 @@ jobs:
 
   build-and-push:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: [target, preflight]
     if: ${{ inputs.skip_build != true && inputs.skip_deploy != true }}
     outputs:

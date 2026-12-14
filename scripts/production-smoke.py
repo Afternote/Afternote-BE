@@ -106,6 +106,9 @@ def main():
                 "category": category_marker, "tags": ["migration-smoke"]}, "deepThoughtId")
             request("PATCH", f"/api/v1/deep-thought/{thought}", {"title": marker + "-updated"})
             request("PATCH", f"/api/v1/deep-thought/categories/{category}", {"title": category_marker + "u"})
+            thoughts = request("GET", "/api/v1/deep-thought?draftOnly=true")
+            if marker + "-updated" not in json.dumps(thoughts):
+                raise RuntimeError("Deep thought write/read roundtrip mismatch")
         except Exception as error:
             failures.append(str(error))
         try:
@@ -124,7 +127,9 @@ def main():
                 "title": marker, "status": "DRAFT", "deliveryMode": "DATE", "blocks": []},
                 "id", delete_path="/api/v1/time-letters", delete_body="timeLetterIds")
             request("PATCH", f"/api/v1/time-letters/{letter}", {"title": marker + "-updated"})
-            request("GET", f"/api/v1/time-letters/{letter}")
+            saved_letter = request("GET", f"/api/v1/time-letters/{letter}")
+            if saved_letter.get("title") != marker + "-updated":
+                raise RuntimeError("Time letter write/read roundtrip mismatch")
         except Exception as error:
             failures.append(str(error))
         try:

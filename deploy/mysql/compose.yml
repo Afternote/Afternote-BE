@@ -1,0 +1,50 @@
+name: afternote-mysql
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:?Set a verified MySQL 8.4 repository@sha256 digest}
+    container_name: afternote-mysql
+    # systemd owns restarts. Docker must NEVER auto-start before LUKS is mounted.
+    restart: "no"
+    stop_grace_period: 90s
+    mem_limit: 3g
+    ports:
+      # DB 사설 IP에만 게시한다. NCP ACG에서도 앱에서 오는 3306만 허용한다.
+      - "${MYSQL_BIND_IP:?Set the DB private IPv4}:3306:3306"
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-afternote}
+      MYSQL_USER: ${MYSQL_USER:-afternote}
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_app_password
+      TZ: UTC
+    secrets:
+      - mysql_root_password
+      - mysql_app_password
+    volumes:
+      # Production: compose directory is on the mounted LUKS volume.
+      # Do not let Docker create a plaintext fallback directory.
+      - type: bind
+        source: ./data
+        target: /var/lib/mysql
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./tmp
+        target: /var/lib/mysql-tmp
+        bind:
+          create_host_path: false
+      - ./my.cnf:/etc/mysql/conf.d/afternote.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/mysql_root_password) mysql --no-defaults --protocol=socket -uroot --skip-column-names -e 'SELECT 1' >/dev/null"]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+secrets:
+  mysql_root_password:
+    file: ./secrets/root-password
+  mysql_app_password:
+    file: ./secrets/app-password

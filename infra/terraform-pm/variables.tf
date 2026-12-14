@@ -86,6 +86,12 @@ variable "stop_schedule" {
   default     = "cron(0 3 * * ? *)"
 }
 
+variable "schedules_enabled" {
+  description = "Keep original AWS startup/shutdown disabled while NCP is active. Enable only after reverse migration."
+  type        = bool
+  default     = false
+}
+
 variable "start_schedule" {
   description = "EventBridge cron for start (timezone applied separately)"
   type        = string

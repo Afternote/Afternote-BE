@@ -1,0 +1,662 @@
+{
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "ncloud_access_control_group.app",
+          "mode": "managed",
+          "type": "ncloud_access_control_group",
+          "values": {}
+        },
+        {
+          "address": "ncloud_access_control_group.db",
+          "mode": "managed",
+          "type": "ncloud_access_control_group",
+          "values": {}
+        },
+        {
+          "address": "ncloud_access_control_group_rule.app",
+          "mode": "managed",
+          "type": "ncloud_access_control_group_rule",
+          "values": {
+            "inbound": [
+              {
+                "ip_block": "0.0.0.0/0",
+                "port_range": "443",
+                "protocol": "TCP"
+              },
+              {
+                "ip_block": "0.0.0.0/0",
+                "port_range": "80",
+                "protocol": "TCP"
+              },
+              {
+                "ip_block": "203.0.113.10/32",
+                "port_range": "22",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        },
+        {
+          "address": "ncloud_access_control_group_rule.db",
+          "mode": "managed",
+          "type": "ncloud_access_control_group_rule",
+          "values": {
+            "inbound": [
+              {
+                "ip_block": "",
+                "port_range": "22",
+                "protocol": "TCP"
+              },
+              {
+                "ip_block": "",
+                "port_range": "3306",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        },
+        {
+          "address": "ncloud_block_storage.db_data",
+          "mode": "managed",
+          "type": "ncloud_block_storage",
+          "values": {
+            "hypervisor_type": "KVM",
+            "return_protection": true,
+            "size": 20,
+            "volume_type": "CB1",
+            "zone": "KR-2"
+          }
+        },
+        {
+          "address": "ncloud_init_script.ssh",
+          "mode": "managed",
+          "type": "ncloud_init_script",
+          "values": {
+            "content": "#!/bin/bash\n# Sanitized ASCII-only script fixture.\ntrue\n"
+          }
+        },
+        {
+          "address": "ncloud_login_key.server[0]",
+          "mode": "managed",
+          "type": "ncloud_login_key",
+          "values": {}
+        },
+        {
+          "address": "ncloud_network_interface.app",
+          "mode": "managed",
+          "type": "ncloud_network_interface",
+          "values": {}
+        },
+        {
+          "address": "ncloud_network_interface.db",
+          "mode": "managed",
+          "type": "ncloud_network_interface",
+          "values": {}
+        },
+        {
+          "address": "ncloud_public_ip.app",
+          "mode": "managed",
+          "type": "ncloud_public_ip",
+          "values": {}
+        },
+        {
+          "address": "ncloud_route_table.db",
+          "mode": "managed",
+          "type": "ncloud_route_table",
+          "values": {
+            "supported_subnet_type": "PRIVATE"
+          }
+        },
+        {
+          "address": "ncloud_route_table_association.db",
+          "mode": "managed",
+          "type": "ncloud_route_table_association",
+          "values": {}
+        },
+        {
+          "address": "ncloud_server.app",
+          "mode": "managed",
+          "type": "ncloud_server",
+          "values": {
+            "base_block_storage_size": 30,
+            "base_block_storage_volume_type": "CB1",
+            "fee_system_type_code": "MTRAT",
+            "is_protect_server_termination": true,
+            "server_spec_code": "c2-g3a",
+            "zone": "KR-2"
+          }
+        },
+        {
+          "address": "ncloud_server.db",
+          "mode": "managed",
+          "type": "ncloud_server",
+          "values": {
+            "base_block_storage_size": 30,
+            "base_block_storage_volume_type": "CB1",
+            "fee_system_type_code": "MTRAT",
+            "is_protect_server_termination": true,
+            "server_spec_code": "c2-g3a",
+            "zone": "KR-2"
+          }
+        },
+        {
+          "address": "ncloud_subnet.app",
+          "mode": "managed",
+          "type": "ncloud_subnet",
+          "values": {
+            "subnet_type": "PUBLIC",
+            "usage_type": "GEN"
+          }
+        },
+        {
+          "address": "ncloud_subnet.db",
+          "mode": "managed",
+          "type": "ncloud_subnet",
+          "values": {
+            "subnet_type": "PRIVATE",
+            "usage_type": "GEN"
+          }
+        },
+        {
+          "address": "ncloud_vpc.main",
+          "mode": "managed",
+          "type": "ncloud_vpc",
+          "values": {}
+        }
+      ]
+    },
+    "outputs": {
+      "monthly_estimate_krw": {
+        "sensitive": false,
+        "type": [
+          "object",
+          {
+            "compute_ex_vat": "number",
+            "days": "number",
+            "maintenance_nat_included": "bool",
+            "public_ip_ex_vat": "number",
+            "storage_ex_vat": "number",
+            "total_including_vat": "number"
+          }
+        ],
+        "value": {
+          "compute_ex_vat": 82800,
+          "days": 30,
+          "maintenance_nat_included": false,
+          "public_ip_ex_vat": 4032.0,
+          "storage_ex_vat": 9216.0,
+          "total_including_vat": 105652.8
+        }
+      },
+      "storage_plan": {
+        "sensitive": false,
+        "type": [
+          "object",
+          {
+            "app_root_gb": "number",
+            "db_data_gb": "number",
+            "db_root_gb": "number",
+            "encryption_installed": "bool",
+            "encryption_method": "string",
+            "retained_when_off": "bool",
+            "separate_db_disk": "bool",
+            "total_gb": "number",
+            "volume_type": "string"
+          }
+        ],
+        "value": {
+          "app_root_gb": 30,
+          "db_data_gb": 20,
+          "db_root_gb": 30,
+          "encryption_method": "LUKS2: post-creation host setup required; root disks remain unencrypted",
+          "retained_when_off": true,
+          "separate_db_disk": true,
+          "total_gb": 80,
+          "volume_type": "CB1",
+          "encryption_managed_by_terraform": false
+        }
+      },
+      "daily_schedule_contract": {
+        "sensitive": false,
+        "type": [
+          "object",
+          {
+            "assumed_daily_run_hours": "number",
+            "scheduler_installed": "bool",
+            "scheduler_prepared": "bool",
+            "scheduler_root": "string",
+            "start": "string",
+            "start_order": [
+              "tuple",
+              [
+                "string",
+                "string",
+                "string",
+                "string"
+              ]
+            ],
+            "stop": "string",
+            "stop_order": [
+              "tuple",
+              [
+                "string",
+                "string"
+              ]
+            ],
+            "timezone": "string"
+          }
+        ],
+        "value": {
+          "assumed_daily_run_hours": 15,
+          "scheduler_installed": false,
+          "scheduler_prepared": true,
+          "scheduler_root": "infra/terraform-ncp-scheduler",
+          "start": "cron(0 12 * * ? *)",
+          "start_order": [
+            "app",
+            "db",
+            "unlock",
+            "health"
+          ],
+          "stop": "cron(0 3 * * ? *)",
+          "stop_order": [
+            "app",
+            "db"
+          ],
+          "timezone": "Asia/Seoul"
+        }
+      }
+    }
+  },
+  "prior_state": {
+    "values": {
+      "root_module": {
+        "resources": [
+          {
+            "address": "data.ncloud_server_image_numbers.ubuntu",
+            "mode": "data",
+            "type": "ncloud_server_image_numbers",
+            "values": {
+              "image_number_list": [
+                {
+                  "block_storage_mapping_list": [
+                    {
+                      "block_storage_name": null,
+                      "block_storage_size": 10737418240,
+                      "block_storage_snapshot_instance_no": 104630230,
+                      "block_storage_snapshot_name": "snapshot of ubuntu-24.04-base",
+                      "block_storage_volume_type": "CB1",
+                      "iops": 100,
+                      "is_encrypted_volume": false,
+                      "order": 0,
+                      "throughput": 104857600
+                    }
+                  ],
+                  "cpu_architecture_type": "X86_64",
+                  "description": "kernel version : 6.8.0-124-generic",
+                  "hypervisor_type": "KVM",
+                  "name": "ubuntu-24.04-base",
+                  "os_category_type": "LINUX",
+                  "os_type": "UBUNTU",
+                  "product_code": "SW.VSVR.OS.LNX64.UBNTU.SVR24.G003",
+                  "server_image_number": "104630229",
+                  "type": "NCP"
+                }
+              ]
+            }
+          },
+          {
+            "address": "data.ncloud_server_specs.budget",
+            "mode": "data",
+            "type": "ncloud_server_specs",
+            "values": {
+              "server_spec_list": [
+                {
+                  "block_storage_max_count": 20,
+                  "block_storage_max_iops": 5250,
+                  "block_storage_max_throughput": 84934656,
+                  "cpu_architecture_type": "X86_64",
+                  "cpu_count": 2,
+                  "description": "vCPU 2EA, Memory 4GB",
+                  "generation_code": "G3",
+                  "gpu_count": null,
+                  "hypervisor_type": "KVM",
+                  "memory_size": 4294967296,
+                  "network_interface_max_count": 3,
+                  "network_performance": 1000000000,
+                  "product_code": "SVR.VSVR.AMD.HICPU.C002.M004.G003",
+                  "server_spec_code": "c2-g3a"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "ncloud_access_control_group.app",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_access_control_group.db",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_access_control_group_rule.app",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_access_control_group_rule.db",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_block_storage.db_data",
+          "expressions": {
+            "server_instance_no": {
+              "references": [
+                "ncloud_server.db.id",
+                "ncloud_server.db"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_init_script.ssh",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_login_key.server",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_nat_gateway.maintenance",
+          "expressions": {
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.maintenance_nat[0].id",
+                "ncloud_subnet.maintenance_nat[0]",
+                "ncloud_subnet.maintenance_nat"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_network_interface.app",
+          "expressions": {
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.app.id",
+                "ncloud_subnet.app"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_network_interface.db",
+          "expressions": {
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.db.id",
+                "ncloud_subnet.db"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_public_ip.app",
+          "expressions": {
+            "server_instance_no": {
+              "references": [
+                "ncloud_server.app.id",
+                "ncloud_server.app"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_route.maintenance_egress",
+          "expressions": {
+            "route_table_no": {
+              "references": [
+                "ncloud_route_table.db.id",
+                "ncloud_route_table.db"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_route_table.db",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_route_table_association.db",
+          "expressions": {
+            "route_table_no": {
+              "references": [
+                "ncloud_route_table.db.id",
+                "ncloud_route_table.db"
+              ]
+            },
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.db.id",
+                "ncloud_subnet.db"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_server.app",
+          "expressions": {
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.app.id",
+                "ncloud_subnet.app"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_server.db",
+          "expressions": {
+            "subnet_no": {
+              "references": [
+                "ncloud_subnet.db.id",
+                "ncloud_subnet.db"
+              ]
+            }
+          }
+        },
+        {
+          "address": "ncloud_subnet.app",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_subnet.db",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_subnet.maintenance_nat",
+          "expressions": {}
+        },
+        {
+          "address": "ncloud_vpc.main",
+          "expressions": {}
+        },
+        {
+          "address": "data.ncloud_login_key.existing",
+          "expressions": {}
+        },
+        {
+          "address": "data.ncloud_server_image_numbers.ubuntu",
+          "expressions": {}
+        },
+        {
+          "address": "data.ncloud_server_specs.budget",
+          "expressions": {}
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "ncloud_access_control_group.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_access_control_group.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_access_control_group_rule.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_access_control_group_rule.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_block_storage.db_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_init_script.ssh",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_login_key.server[0]",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_network_interface.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_network_interface.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_public_ip.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_route_table.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_route_table_association.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_server.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_server.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_subnet.app",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_subnet.db",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    },
+    {
+      "address": "ncloud_vpc.main",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create"
+        ]
+      }
+    }
+  ]
+}

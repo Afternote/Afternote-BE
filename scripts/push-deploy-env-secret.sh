@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# 로컬 deploy/production.env → GitHub Actions Secret DEPLOY_PRODUCTION_ENV
-# main 배포 시 EC2 ~/deploy/.env 로 덮어쓴다.
-#
-# 사용:
-#   1) cp deploy/production.env.example deploy/production.env  (또는 EC2에서 받아 채움)
-#   2) 값 수정
-#   3) ./scripts/push-deploy-env-secret.sh
-#   4) main 에 push / Deploy workflow 실행
+# Upload to a target-specific repository secret; Environment creation needs admin rights.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ENV_FILE="${ROOT}/deploy/production.env"
+TARGET_ENV="${1:-}"
+ENV_FILE="${2:-${ROOT}/deploy/production.env}"
+case "$TARGET_ENV" in
+  aws-production) SECRET_NAME=DEPLOY_PRODUCTION_ENV ;;
+  ncp-production) SECRET_NAME=NCP_DEPLOY_ENV_FILE ;;
+  *) echo "Usage: $0 {aws-production|ncp-production} [env-file]" >&2; exit 1 ;;
+esac
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "[ERROR] missing $ENV_FILE"
@@ -23,6 +22,6 @@ if ! command -v gh >/dev/null; then
   exit 1
 fi
 
-echo "Uploading $ENV_FILE → secret DEPLOY_PRODUCTION_ENV ..."
-gh secret set DEPLOY_PRODUCTION_ENV < "$ENV_FILE"
-echo "done. Next deploy will sync to EC2 ~/deploy/.env"
+echo "Uploading environment file to ${TARGET_ENV}/${SECRET_NAME} ..."
+gh secret set "$SECRET_NAME" --repo Afternote/Afternote-BE < "$ENV_FILE"
+echo "done. No deployment was triggered."

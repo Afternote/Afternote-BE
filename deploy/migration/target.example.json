@@ -1,0 +1,9 @@
+{
+  "host": "127.0.0.1",
+  "port": 23306,
+  "database": "afternote",
+  "user": "restore_user",
+  "password_env": "MIGRATION_TARGET_DB_PASSWORD",
+  "ssl_mode": "REQUIRED",
+  "role": "restore-target"
+}

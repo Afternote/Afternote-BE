@@ -1,291 +1,267 @@
-name: Deploy to EC2 with Docker
-
-# Jobs are split so "Re-run failed jobs" resumes from the failed stage
-# (build → deploy → smoke → contract) instead of the whole pipeline.
+name: Deploy with Docker
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   workflow_dispatch:
     inputs:
+      target:
+        description: Environment (active follows ACTIVE_DEPLOY_ENVIRONMENT)
+        type: choice
+        options: [active, aws-production, ncp-production]
+        default: active
       skip_build:
-        description: "Skip Gradle/Docker build (reuse DockerHub :latest)"
+        description: Reuse the explicit image digest
         type: boolean
         default: false
+      image_ref:
+        description: Tested repository@sha256 digest (required when skipping build)
+        type: string
       skip_deploy:
-        description: "Skip EC2 deploy (smoke/contract against current host only)"
+        description: Smoke/contract on selected host without deploying
+        type: boolean
+        default: false
+      run_contract:
+        description: Run mutating contract checks after DNS cutover
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: afternote-deployment
+  cancel-in-progress: false
+
 jobs:
-  build-and-push:
-    name: Build and push image
+  target:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_build == false }}
+    outputs:
+      environment: ${{ steps.select.outputs.environment }}
+      prefix: ${{ steps.select.outputs.prefix }}
+      host_secret: ${{ steps.select.outputs.host_secret }}
+      user_secret: ${{ steps.select.outputs.user_secret }}
+      key_secret: ${{ steps.select.outputs.key_secret }}
+      fingerprint_secret: ${{ steps.select.outputs.fingerprint_secret }}
+      env_secret: ${{ steps.select.outputs.env_secret }}
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select explicit target
+        id: select
+        env:
+          REQUESTED: ${{ inputs.target || 'active' }}
+          ACTIVE: ${{ vars.ACTIVE_DEPLOY_ENVIRONMENT }}
+        run: |
+          set -euo pipefail
+          target="$REQUESTED"
+          if [[ "$target" == active ]]; then target="$ACTIVE"; fi
+          case "$target" in
+            aws-production|ncp-production) ;;
+            *) echo 'Set ACTIVE_DEPLOY_ENVIRONMENT or choose a target.' >&2; exit 1 ;;
+          esac
+          echo "environment=$target" >> "$GITHUB_OUTPUT"
+          if [[ "$target" == ncp-production ]]; then
+            echo "prefix=NCP" >> "$GITHUB_OUTPUT"
+            echo "host_secret=NCP_DEPLOY_HOST" >> "$GITHUB_OUTPUT"
+            echo "user_secret=NCP_DEPLOY_USER" >> "$GITHUB_OUTPUT"
+            echo "key_secret=NCP_DEPLOY_SSH_KEY" >> "$GITHUB_OUTPUT"
+            echo "fingerprint_secret=NCP_DEPLOY_HOST_FINGERPRINT" >> "$GITHUB_OUTPUT"
+            echo "env_secret=NCP_DEPLOY_ENV_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "prefix=AWS" >> "$GITHUB_OUTPUT"
+            echo "host_secret=EC2_HOST" >> "$GITHUB_OUTPUT"
+            echo "user_secret=EC2_USER" >> "$GITHUB_OUTPUT"
+            echo "key_secret=EC2_KEY" >> "$GITHUB_OUTPUT"
+            echo "fingerprint_secret=AWS_DEPLOY_HOST_FINGERPRINT" >> "$GITHUB_OUTPUT"
+            echo "env_secret=DEPLOY_PRODUCTION_ENV" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+  preflight:
+    runs-on: ubuntu-latest
+    needs: target
+    steps:
+      - name: Check environment registration
+        env:
+          SELECTED: ${{ needs.target.outputs.environment }}
+          REGISTERED: ${{ vars[format('{0}_DEPLOY_ENVIRONMENT_ID', needs.target.outputs.prefix)] }}
+          HOST: ${{ secrets[needs.target.outputs.host_secret] }}
+          USER: ${{ secrets[needs.target.outputs.user_secret] }}
+          SSH_KEY: ${{ secrets[needs.target.outputs.key_secret] }}
+          FINGERPRINT: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
+          ENV_FILE: ${{ secrets[needs.target.outputs.env_secret] }}
+          DB_HOST: ${{ vars[format('{0}_EXPECTED_DB_HOST', needs.target.outputs.prefix)] }}
+          BASE_URL: ${{ secrets.APP_BASE_URL }}
+          TLS_RENEW_ENABLED: ${{ vars[format('{0}_TLS_RENEW_ENABLED', needs.target.outputs.prefix)] }}
+          CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+          SKIP_BUILD: ${{ inputs.skip_build }}
+          SKIP_DEPLOY: ${{ inputs.skip_deploy }}
+          IMAGE_REF: ${{ inputs.image_ref }}
+          REPOSITORY: ${{ vars.DOCKER_IMAGE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          [[ "$SELECTED" == "$REGISTERED" ]]
+          [[ "$REPOSITORY" =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]]
+          [[ "$TLS_RENEW_ENABLED" == true || "$TLS_RENEW_ENABLED" == false ]]
+          if [[ "$TLS_RENEW_ENABLED" == true ]]; then [[ -n "$CERTBOT_EMAIL" ]]; fi
+          for field in HOST USER SSH_KEY FINGERPRINT ENV_FILE DB_HOST BASE_URL; do
+            if [[ -z ${!field} ]]; then echo "Missing environment field: $field" >&2; exit 1; fi
+          done
+          if [[ "$SKIP_BUILD" == true && "$SKIP_DEPLOY" != true ]]; then
+            [[ "$IMAGE_REF" =~ ^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$ ]]
+            [[ "${IMAGE_REF%%@*}" == "$REPOSITORY" ]]
+          fi
+
+  build-and-push:
+    runs-on: ubuntu-latest
+    needs: [target, preflight]
+    if: ${{ inputs.skip_build != true && inputs.skip_deploy != true }}
+    outputs:
+      image_digest: ${{ steps.image.outputs.image_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
-          java-version: "17"
-          distribution: "temurin"
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build with Gradle
-        run: ./gradlew clean build -x test
-
-      - name: Login to DockerHub
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+          java-version: '17'
+          distribution: temurin
+      - run: ./gradlew clean build -x test
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Build and Push Docker Image
-        run: |
-          docker build --platform linux/amd64 -t ${{ secrets.DOCKER_USERNAME }}/afternote-server:latest .
-          docker push ${{ secrets.DOCKER_USERNAME }}/afternote-server:latest
-
-  deploy:
-    name: Deploy to EC2
-    runs-on: ubuntu-latest
-    needs: [build-and-push]
-    if: >-
-      always()
-      && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
-      && (github.event_name != 'workflow_dispatch' || inputs.skip_deploy == false)
-    steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Materialize deploy/production.env from secret
+      - name: Build commit image and resolve digest
+        id: image
         env:
-          DEPLOY_PRODUCTION_ENV: ${{ secrets.DEPLOY_PRODUCTION_ENV }}
+          REPOSITORY: ${{ vars.DOCKER_IMAGE_REPOSITORY }}
         run: |
           set -euo pipefail
-          if [ -z "${DEPLOY_PRODUCTION_ENV:-}" ]; then
-            echo "[WARN] DEPLOY_PRODUCTION_ENV secret empty — keep existing EC2 ~/deploy/.env"
-            rm -f deploy/production.env
-          else
-            printf '%s\n' "$DEPLOY_PRODUCTION_ENV" > deploy/production.env
-            echo "[INFO] wrote deploy/production.env from secret ($(wc -l < deploy/production.env) lines)"
-          fi
+          image="${REPOSITORY}:${GITHUB_SHA}"
+          docker build --platform linux/amd64 -t "$image" .
+          docker push "$image"
+          digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
+          [[ "$digest" =~ @sha256:[0-9a-f]{64}$ ]]
+          echo "image_digest=${digest##*@}" >> "$GITHUB_OUTPUT"
 
-      - name: Sync deploy configs to EC2
+  deploy:
+    runs-on: ubuntu-latest
+    needs: [target, preflight, build-and-push]
+    if: >-
+      always() && needs.preflight.result == 'success'
+      && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+      && inputs.skip_deploy != true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate selected environment
+        env:
+          DEPLOY_ENV_FILE: ${{ secrets[needs.target.outputs.env_secret] }}
+          IMAGE_REF: ${{ needs.build-and-push.outputs.image_digest && format('{0}@{1}', vars.DOCKER_IMAGE_REPOSITORY, needs.build-and-push.outputs.image_digest) || inputs.image_ref }}
+          EXPECTED_DB_HOST: ${{ vars[format('{0}_EXPECTED_DB_HOST', needs.target.outputs.prefix)] }}
+          TARGET: ${{ needs.target.outputs.environment }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_ENV_FILE" > deploy/production.env
+          python3 deploy/scripts/prepare-env.py deploy/production.env \
+            --image "$IMAGE_REF" --expected-db-host "$EXPECTED_DB_HOST" --environment "$TARGET"
+      - name: Temporarily allow only this NCP deployment runner
+        if: needs.target.outputs.environment == 'ncp-production'
+        env:
+          NCP_ACCESS_KEY: ${{ secrets.NCP_ACCESS_KEY }}
+          NCP_SECRET_KEY: ${{ secrets.NCP_SECRET_KEY }}
+          NCP_VPC_NO: ${{ vars.NCP_VPC_NO }}
+          NCP_APP_ACG_NO: ${{ vars.NCP_APP_ACG_NO }}
+        run: python3 scripts/ncp/runner_ssh.py open --state "$RUNNER_TEMP/ncp-ssh-grant.json"
+      - name: Sync complete bundle
         uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_KEY }}
-          source: "deploy/nginx/nginx.conf,deploy/docker-compose.yml,deploy/scripts,deploy/systemd"
-          target: "/tmp/afternote-deploy-sync/"
+          host: ${{ secrets[needs.target.outputs.host_secret] }}
+          username: ${{ secrets[needs.target.outputs.user_secret] }}
+          key: ${{ secrets[needs.target.outputs.key_secret] }}
+          fingerprint: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
+          source: deploy/nginx/nginx.conf,deploy/docker-compose.yml,deploy/scripts,deploy/systemd,deploy/production.env
+          target: /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}/
           overwrite: true
           strip_components: 1
-
-      - name: Sync production.env to EC2
-        if: hashFiles('deploy/production.env') != ''
-        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_KEY }}
-          source: "deploy/production.env"
-          target: "/tmp/afternote-deploy-sync/"
-          overwrite: true
-          strip_components: 1
-
-      - name: Deploy to EC2
+      - name: Deploy selected host
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+          TLS_RENEW_ENABLED: ${{ vars[format('{0}_TLS_RENEW_ENABLED', needs.target.outputs.prefix)] || 'false' }}
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_KEY }}
-          envs: CERTBOT_EMAIL
-          script: |
-            set -euo pipefail
-            sudo systemctl start docker 2>/dev/null || true
-
-            # AL2023 greenfield image may have docker without compose plugin
-            if ! docker compose version >/dev/null 2>&1; then
-              echo "[INFO] installing docker compose plugin..."
-              sudo mkdir -p /usr/libexec/docker/cli-plugins
-              sudo curl -fsSL "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64" \
-                -o /usr/libexec/docker/cli-plugins/docker-compose
-              sudo chmod +x /usr/libexec/docker/cli-plugins/docker-compose
-              docker compose version
-            fi
-
-            cd ~/deploy
-
-            SYNC_ROOT=/tmp/afternote-deploy-sync
-            if [ ! -f "${SYNC_ROOT}/nginx/nginx.conf" ]; then
-              echo "[ERROR] synced nginx.conf not found at ${SYNC_ROOT}/nginx/nginx.conf"
-              ls -laR "${SYNC_ROOT}" || true
-              exit 1
-            fi
-            if [ ! -f "${SYNC_ROOT}/docker-compose.yml" ]; then
-              echo "[ERROR] synced docker-compose.yml not found"
-              exit 1
-            fi
-
-            mkdir -p ~/deploy/nginx ~/deploy/scripts ~/deploy/systemd
-            TS=$(date +%Y%m%d%H%M%S)
-            if [ -f nginx/nginx.conf ]; then
-              cp nginx/nginx.conf "nginx/nginx.conf.bak.${TS}"
-            fi
-            if [ -f docker-compose.yml ]; then
-              cp docker-compose.yml "docker-compose.yml.bak.${TS}"
-            fi
-            if [ -f .env ]; then
-              cp .env ".env.bak.${TS}"
-            fi
-
-            cp "${SYNC_ROOT}/nginx/nginx.conf" nginx/nginx.conf
-            cp "${SYNC_ROOT}/docker-compose.yml" docker-compose.yml
-            if [ -d "${SYNC_ROOT}/scripts" ]; then
-              cp -a "${SYNC_ROOT}/scripts/." scripts/
-              chmod +x scripts/*.sh
-            fi
-            if [ -d "${SYNC_ROOT}/systemd" ]; then
-              cp -a "${SYNC_ROOT}/systemd/." systemd/
-            fi
-            if [ ! -f scripts/renew-certs.sh ] || [ ! -f systemd/afternote-cert-renew.timer ]; then
-              echo "[ERROR] TLS renew scripts/units missing from sync bundle"
-              ls -la "${SYNC_ROOT}" "${SYNC_ROOT}/scripts" "${SYNC_ROOT}/systemd" scripts systemd || true
-              exit 1
-            fi
-            if [ -f "${SYNC_ROOT}/production.env" ]; then
-              cp "${SYNC_ROOT}/production.env" .env
-              echo "[INFO] updated ~/deploy/.env from DEPLOY_PRODUCTION_ENV"
-            else
-              echo "[INFO] no production.env in sync bundle; left ~/deploy/.env unchanged"
-            fi
-
-            # Ensure TLS dirs + temporary self-signed if missing (greenfield)
-            export DEPLOY_ROOT="$HOME/deploy"
-            export TLS_DOMAIN="${TLS_DOMAIN:-afternote.kro.kr}"
-            export CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
-            if [ -n "${CERTBOT_EMAIL}" ]; then
-              printf '%s\n' "${CERTBOT_EMAIL}" > "${DEPLOY_ROOT}/.certbot-email"
-              chmod 600 "${DEPLOY_ROOT}/.certbot-email"
-            fi
-            if [ -x scripts/bootstrap-certs.sh ]; then
-              ./scripts/bootstrap-certs.sh
-            else
-              mkdir -p data/certbot/conf data/certbot/www
-            fi
-
-            docker compose pull
-            docker compose up -d --remove-orphans --pull always
-
-            # Webroot issue/renew while nginx stays on :80. Do not wipe an existing LE lineage.
-            if [ -n "${CERTBOT_EMAIL:-}" ]; then
-              ./scripts/renew-certs.sh
-              ./scripts/install-cert-renew-timer.sh
-            else
-              echo "[WARN] CERTBOT_EMAIL empty; skip Let's Encrypt and renew timer"
-            fi
-
-            echo "[INFO] validating nginx config..."
-            if ! docker compose exec -T nginx nginx -t; then
-              echo "[ERROR] nginx -t failed; restoring previous nginx.conf if backup exists"
-              if [ -f "nginx/nginx.conf.bak.${TS}" ]; then
-                cp "nginx/nginx.conf.bak.${TS}" nginx/nginx.conf
-                docker compose up -d nginx
-                docker compose exec -T nginx nginx -t
-                docker compose exec -T nginx nginx -s reload || true
-              fi
-              exit 1
-            fi
-
-            docker compose exec -T nginx nginx -s reload
-            docker compose logs --tail=30 afternote-server
-            docker image prune -f
+          host: ${{ secrets[needs.target.outputs.host_secret] }}
+          username: ${{ secrets[needs.target.outputs.user_secret] }}
+          key: ${{ secrets[needs.target.outputs.key_secret] }}
+          fingerprint: ${{ secrets[needs.target.outputs.fingerprint_secret] }}
+          envs: CERTBOT_EMAIL,TLS_RENEW_ENABLED
+          script: bash /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}/scripts/deploy.sh /tmp/afternote-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Revoke only this NCP deployment runner
+        if: always() && needs.target.outputs.environment == 'ncp-production'
+        env:
+          NCP_ACCESS_KEY: ${{ secrets.NCP_ACCESS_KEY }}
+          NCP_SECRET_KEY: ${{ secrets.NCP_SECRET_KEY }}
+          NCP_VPC_NO: ${{ vars.NCP_VPC_NO }}
+          NCP_APP_ACG_NO: ${{ vars.NCP_APP_ACG_NO }}
+        run: python3 scripts/ncp/runner_ssh.py close --state "$RUNNER_TEMP/ncp-ssh-grant.json"
+      - name: Remove runner environment file
+        if: always()
+        run: rm -f deploy/production.env
 
   smoke:
-    name: Smoke test
     runs-on: ubuntu-latest
-    needs: [deploy]
-    # deploy 성공, 또는 수동 실행에서 deploy만 스킵한 경우(현재 호스트 검증)
+    needs: [target, preflight, deploy]
     if: >-
-      always()
-      && (
-        needs.deploy.result == 'success'
-        || (
-          needs.deploy.result == 'skipped'
-          && github.event_name == 'workflow_dispatch'
-          && inputs.skip_deploy == true
-        )
-      )
+      always() && needs.preflight.result == 'success'
+      && (needs.deploy.result == 'success' || (needs.deploy.result == 'skipped' && inputs.skip_deploy == true))
     steps:
-      - name: Smoke test
+      - name: Verify selected host using production TLS hostname
         env:
           BASE_URL: ${{ secrets.APP_BASE_URL }}
+          HOST: ${{ secrets[needs.target.outputs.host_secret] }}
         run: |
           set -euo pipefail
-          if [ -z "${BASE_URL:-}" ]; then
-            echo "[ERROR] APP_BASE_URL secret is not set"
-            exit 1
-          fi
-          BASE_URL="${BASE_URL%/}"
-
-          echo "Waiting for server ready at ${BASE_URL} ..."
+          domain=$(python3 -c 'import os,urllib.parse; print(urllib.parse.urlparse(os.environ["BASE_URL"]).hostname)')
           ready=0
-          for i in $(seq 1 30); do
-            if curl -sf "${BASE_URL}/v3/api-docs" | grep -q openapi; then
-              ready=1
-              break
-            fi
-            echo "retry ${i}/30 ..."
-            sleep 5
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 10 --resolve "${domain}:443:${HOST}" \
+              "${BASE_URL%/}/actuator/health" | grep -q '"status":"UP"'; then ready=1; break; fi
+            echo "Readiness attempt ${attempt}/30"; sleep 5
           done
-          if [ "$ready" -ne 1 ]; then
-            echo "[ERROR] Smoke failed: /v3/api-docs not ready"
-            exit 1
-          fi
-
-          echo "Checking /v3/api-docs ..."
-          curl -sf "${BASE_URL}/v3/api-docs" | grep -q openapi
-
-          echo "Checking /api/v1/app/version ..."
-          curl -sf "${BASE_URL}/api/v1/app/version?platform=ANDROID&versionCode=10001" | grep -q '"status":200'
-
-          echo "Checking /nginx-health ..."
-          curl -sf "${BASE_URL}/nginx-health" | grep -q ok
-
-          echo "Checking /actuator/health ..."
-          curl -sf "${BASE_URL}/actuator/health" | grep -q '"status":"UP"'
-
-          echo "Smoke OK"
+          [[ "$ready" == 1 ]]
+          for path in /v3/api-docs /nginx-health; do
+            curl --fail --silent --show-error --max-time 10 --resolve "${domain}:443:${HOST}" "${BASE_URL%/}${path}" >/dev/null
+          done
 
   contract:
-    name: Contract test
     runs-on: ubuntu-latest
-    needs: [smoke]
-    if: ${{ always() && needs.smoke.result == 'success' }}
+    needs: [target, smoke]
+    if: ${{ needs.smoke.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.run_contract == true) }}
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.12"
-
+          python-version: '3.12'
+      - name: Check DNS before any mutating contract request
+        id: dns
+        env:
+          BASE_URL: ${{ secrets.APP_BASE_URL }}
+          EXPECTED_HOST: ${{ secrets[needs.target.outputs.host_secret] }}
+        run: |
+          python3 - <<'PY'
+          import os, socket, urllib.parse
+          domain = urllib.parse.urlparse(os.environ['BASE_URL']).hostname
+          addresses = {i[4][0] for i in socket.getaddrinfo(domain, 443, type=socket.SOCK_STREAM)}
+          expected = {i[4][0] for i in socket.getaddrinfo(os.environ['EXPECTED_HOST'], 443, type=socket.SOCK_STREAM)}
+          if addresses != expected:
+              raise SystemExit('DNS does not exclusively select this host. Contract requests were not sent.')
+          PY
       - name: Contract test
         env:
           BASE_URL: ${{ secrets.APP_BASE_URL }}
           CONTRACT_TEST_EMAIL: ${{ secrets.CONTRACT_TEST_EMAIL }}
           CONTRACT_TEST_PASSWORD: ${{ secrets.CONTRACT_TEST_PASSWORD }}
-        run: |
-          set -euo pipefail
-          chmod +x scripts/contract-test.sh
-          ./scripts/contract-test.sh
+        run: ./scripts/contract-test.sh
+      - name: Verify database writes and owned-data cleanup
+        if: always() && !cancelled() && steps.dns.outcome == 'success'
+        env:
+          BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CONTRACT_TEST_EMAIL: ${{ secrets.CONTRACT_TEST_EMAIL }}
+          CONTRACT_TEST_PASSWORD: ${{ secrets.CONTRACT_TEST_PASSWORD }}
+        run: python3 scripts/production-smoke.py

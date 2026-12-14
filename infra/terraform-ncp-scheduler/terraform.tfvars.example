@@ -1,0 +1,7 @@
+# 실제 생성 후 NCP Terraform outputs의 값을 넣는다. 현재는 준비/검증만 한다.
+enabled             = false
+ncp_app_instance_id = ""
+ncp_db_instance_id  = ""
+ncp_app_public_ip   = ""
+# 기존 NCP 키 두 개를 보관할 SecureString 이름. 키 값은 Terraform에 넣지 않는다.
+credentials_parameter_name = "/afternote/ncp/scheduler/credentials"

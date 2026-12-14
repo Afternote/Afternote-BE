@@ -5,11 +5,17 @@ on:
     branches: [main]
     paths:
       - "infra/terraform-pm/**"
+      - "infra/terraform-ncp/**"
+      - "infra/terraform-ncp-scheduler/**"
+      - "scripts/ncp/**"
       - ".github/workflows/terraform.yml"
   push:
     branches: [main]
     paths:
       - "infra/terraform-pm/**"
+      - "infra/terraform-ncp/**"
+      - "infra/terraform-ncp-scheduler/**"
+      - "scripts/ncp/**"
       - ".github/workflows/terraform.yml"
   workflow_dispatch:
 
@@ -21,12 +27,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
+  validate-roots:
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [infra/terraform-pm, infra/terraform-ncp, infra/terraform-ncp-scheduler]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: infra/terraform-pm
+        working-directory: ${{ matrix.root }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,3 +55,24 @@ jobs:
 
       - name: Validate configuration
         run: terraform validate -no-color
+
+      - name: Check NCP budget and isolation policy without cloud credentials
+        if: matrix.root == 'infra/terraform-ncp'
+        run: python3 ../../scripts/ncp/test_verify_plan.py
+
+      - name: Check disabled scheduler plan and runtime without cloud APIs
+        if: matrix.root == 'infra/terraform-ncp-scheduler'
+        run: |
+          terraform test -no-color
+          python3 -m unittest discover -s tests -p 'test_*.py'
+
+  # Preserve the existing required status-check name after adding the matrix.
+  validate:
+    if: always()
+    needs: validate-roots
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both infrastructure validations
+        env:
+          RESULT: ${{ needs.validate-roots.result }}
+        run: test "$RESULT" = success

@@ -1,0 +1,52 @@
+name: Migration validation
+
+on:
+  pull_request:
+    paths: ["scripts/migration/**", "scripts/ncp/**", "deploy/**", ".github/workflows/deploy.yml", ".github/workflows/migration-validation.yml"]
+  push:
+    branches: [main]
+    paths: ["scripts/migration/**", "scripts/ncp/**", "deploy/**", ".github/workflows/migration-validation.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run migration safety regressions
+        run: |
+          python3 scripts/migration/test_migration.py
+          python3 scripts/ncp/test_bootstrap.py
+          python3 scripts/ncp/test_encryption.py
+          python3 scripts/ncp/test_runner_ssh.py
+      - name: Validate isolated rehearsal and production configurations
+        run: |
+          python3 scripts/migration/validate_compose.py
+          python3 scripts/ncp/validate_mysql.py
+
+  roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install verified age binaries into runner temporary directory
+        env:
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/age.tar.gz"
+          curl -fsSL https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$archive"
+          printf '%s  %s\n' "$AGE_SHA256" "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+      - name: Exercise encrypted forward/reverse MySQL and Redis transfers
+        run: python3 scripts/migration/integration_test.py
+      - name: Verify LUKS2 key validation without host device access
+        run: python3 scripts/ncp/integration_luks.py
+      - name: Verify production MySQL 8.4 configuration and shutdown persistence
+        run: |
+          docker pull "$(cat deploy/ncp/mysql-image.txt)"
+          python3 scripts/ncp/integration_mysql.py

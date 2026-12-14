@@ -63,9 +63,18 @@ docs/QA-회귀-체크리스트.md
 
 # Deploy env (secrets). Synced via GitHub Secret DEPLOY_PRODUCTION_ENV
 deploy/production.env
+deploy/rehearsal.env
+deploy/migration/*.json
+!deploy/migration/*.example.json
+migration-backups/
+*.age
+__pycache__/
 
 # Firebase client config / service account (FE google-services.json 참고용, 키는 env만)
 config/firebase/*.json
 
 # Private SBOM planning notes (local only)
 /docs/SBOM-private.md
+
+# Account/IP-specific execution logs stay local; publish generic runbooks only.
+docs/infrastructure/*-2026-12-*.md

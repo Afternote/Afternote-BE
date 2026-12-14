@@ -1,0 +1,70 @@
+# docker compose --env-file deploy/rehearsal.env -f deploy/rehearsal/compose.yml ...
+# Restore into mysql/redis BEFORE starting the app. Pull images before isolation.
+name: afternote-rehearsal
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: afternote
+      MYSQL_USER: rehearsal
+      MYSQL_PASSWORD: ${REHEARSAL_DB_PASSWORD:?Required}
+      MYSQL_ROOT_PASSWORD: ${REHEARSAL_DB_ROOT_PASSWORD:?Required}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--event-scheduler=OFF"]
+    ports: ["127.0.0.1:23306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -urehearsal -e 'SELECT 1' afternote >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: ${REDIS_IMAGE:?Required source Redis digest}
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    networks: [isolated]
+  app:
+    profiles: [app]
+    image: ${APP_IMAGE:?Required tested digest}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_SCHEDULING_ENABLED: "false"
+      DB_URL: jdbc:mysql://mysql:3306/afternote?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      DB_USERNAME: rehearsal
+      DB_PASSWORD: ${REHEARSAL_DB_PASSWORD:?Required}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JWT_SECRET: ${JWT_SECRET:?Required}
+      CHACHA20_SECRET_KEY: ${CHACHA20_SECRET_KEY:?Required}
+      JWT_ACCESS_EXPIRATION: "3600000"
+      JWT_REFRESH_EXPIRATION: "604800000"
+      EMAIL: rehearsal@example.invalid
+      EMAIL_PASSWORD: disabled
+      SPRING_MAIL_HOST: 127.0.0.1
+      SPRING_MAIL_PORT: "9"
+      FIREBASE_SERVICE_ACCOUNT_JSON: ""
+      GEMINI_API_KEY: rehearsal-invalid
+      GOOGLE_WEB_CLIENT_ID: rehearsal-invalid
+      AWS_ACCESS_KEY: rehearsal-invalid
+      AWS_SECRET_KEY: rehearsal-invalid
+      AWS_S3_BUCKET: rehearsal-invalid
+      AWS_PUBLIC_BASE_URL: https://example.invalid
+      ADMIN_EMAIL: ""
+      ADMIN_PASSWORD: ""
+      SENTRY_DSN: ""
+      # Startup migrations may update the disposable copy; compare manifests before starting app.
+    ports: ["127.0.0.1:18080:8080"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_started}
+    networks: [isolated]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  mysql-data:
+  redis-data:
+networks:
+  isolated:
+    internal: true

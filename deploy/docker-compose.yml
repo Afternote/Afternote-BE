@@ -1,8 +1,15 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   nginx:
-    image: nginx:alpine
+    image: ${NGINX_IMAGE:-nginx:alpine}
     container_name: afternote-nginx
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -11,36 +18,48 @@ services:
       - ./data/certbot/conf:/etc/letsencrypt:ro
       - ./data/certbot/www:/var/www/certbot:ro
     depends_on:
-      - afternote-server
+      afternote-server:
+        condition: service_healthy
     networks:
       - afternote-net
 
   afternote-server:
-    image: hwanggyuun/afternote-server:latest
+    image: ${APP_IMAGE:?Set APP_IMAGE to the tested repository@sha256 digest}
     container_name: afternote-server
     restart: unless-stopped
+    stop_grace_period: 45s
     env_file:
       - .env
+    environment:
+      SERVER_SHUTDOWN: graceful
+      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 30s
+      SPRING_DATASOURCE_HIKARI_INITIALIZATION_FAIL_TIMEOUT: "60000"
     expose:
       - "8080"
     depends_on:
-      - afternote-redis
+      afternote-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 12
     networks:
       - afternote-net
-    logging:
-      driver: awslogs
-      options:
-        awslogs-region: ap-northeast-2
-        awslogs-group: /afternote/app
-        awslogs-stream: afternote-server
-        awslogs-create-group: "false"
-        tag: "{{.Name}}"
+    logging: *logging
 
   afternote-redis:
-    image: redis:7-alpine
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE to the source Redis repository@sha256 digest}
     container_name: afternote-redis
     restart: unless-stopped
+    logging: *logging
     command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     expose:
       - "6379"
     volumes:
@@ -51,7 +70,7 @@ services:
   # 발급/갱신 one-shot. 평소 compose up 에는 안 뜸 (profile: cert).
   # 매일 호스트 systemd timer 가 renew-certs.sh 로 이 서비스를 호출한다.
   certbot:
-    image: certbot/certbot:latest
+    image: ${CERTBOT_IMAGE:-certbot/certbot:latest}
     profiles:
       - cert
     volumes:

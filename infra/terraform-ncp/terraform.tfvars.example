@@ -1,0 +1,10 @@
+zone                = "KR-2"
+# Account catalog verified 2026-12-11: Ubuntu 24.04 KVM x86_64, CB1 base image.
+server_image_number = "104630229"
+# Null plans a new server login key. No manual key registration is needed.
+login_key_name      = null
+# Null reuses ../terraform-pm/deploy-key.pub (public part only).
+ssh_public_key      = null
+ssh_ingress_cidrs   = ["203.0.113.10/32"] # Replace with your real public IP, not this documentation address.
+enable_maintenance_nat = false
+billing_days           = 30

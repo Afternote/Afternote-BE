@@ -4,7 +4,7 @@ resource "aws_scheduler_schedule" "stop_env" {
 
   schedule_expression          = var.stop_schedule
   schedule_expression_timezone = var.schedule_timezone
-  state                        = "ENABLED"
+  state                        = var.schedules_enabled ? "ENABLED" : "DISABLED"
 
   flexible_time_window {
     mode = "OFF"
@@ -26,7 +26,7 @@ resource "aws_scheduler_schedule" "start_env" {
 
   schedule_expression          = var.start_schedule
   schedule_expression_timezone = var.schedule_timezone
-  state                        = "ENABLED"
+  state                        = var.schedules_enabled ? "ENABLED" : "DISABLED"
 
   flexible_time_window {
     mode = "OFF"

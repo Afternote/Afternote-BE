@@ -4,6 +4,8 @@ import com.afternote.domain.auth.dto.SocialUserInfo;
 import com.afternote.domain.user.model.AuthProvider;
 import com.afternote.global.exception.CustomException;
 import com.afternote.global.exception.ErrorCode;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,7 +14,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import java.io.IOException;
 import java.util.Map;
 
 /**
@@ -27,6 +31,7 @@ import java.util.Map;
 public class KakaoLoginService implements SocialLoginService {
     
     private final WebClient webClient;
+    private final ObjectMapper objectMapper;
     
     // application.yml에서 설정값을 가져옵니다
     // kakao.api.user-info-url: https://kapi.kakao.com/v2/user/me
@@ -94,9 +99,25 @@ public class KakaoLoginService implements SocialLoginService {
                     
         } catch (CustomException e) {
             throw e;
+        } catch (WebClientResponseException e) {
+            // 카카오 응답의 민감정보를 보호하기 위해 HTTP 상태와 숫자 오류 코드만 기록한다.
+            log.error("카카오 사용자 정보 조회 실패: kakaoHttpStatus={}, kakaoCode={}",
+                    e.getStatusCode().value(), readKakaoErrorCode(e));
+            throw new CustomException(ErrorCode.SOCIAL_LOGIN_FAILED);
         } catch (Exception e) {
             log.error("❌ 카카오 사용자 정보 조회 실패: {} - {}", e.getClass().getSimpleName(), e.getMessage(), e);
             throw new CustomException(ErrorCode.SOCIAL_LOGIN_FAILED);
+        }
+    }
+
+    // 본문에서 숫자 코드를 읽을 수 없으면 kakaoCode=null로 기록하고 로그인 실패로 처리한다.
+    private Integer readKakaoErrorCode(WebClientResponseException exception) {
+        try {
+            JsonNode body = objectMapper.readTree(exception.getResponseBodyAsByteArray());
+            JsonNode code = body == null ? null : body.get("code");
+            return code != null && code.isIntegralNumber() && code.canConvertToInt() ? code.intValue() : null;
+        } catch (IOException e) {
+            return null;
         }
     }
     
